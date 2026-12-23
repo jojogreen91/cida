@@ -6,7 +6,7 @@ import path from 'node:path'
 import os from 'node:os'
 import { spawn, execFileSync } from 'node:child_process'
 import { ACTIONS } from './actions.mjs'
-import { rateOf, changeFps, shownAt, shownCuts } from './lib.mjs'
+import { rateOf, changeFps, shownAt, shownCuts, renderSizes, renderPlan } from './lib.mjs'
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'cida-test-')), PORT = 4900 + process.pid % 90, BASE = `http://localhost:${PORT}`
 const env = { ...process.env, PORT: String(PORT), CIDA_PROJECTS: path.join(TMP, 'projects'), CIDA_RECENT: path.join(TMP, 'recent.json') }
@@ -21,7 +21,7 @@ async function fresh(fps = 24) { P = (await mcp('create_project', { name: `검�
 before(async () => {
   const ff = (...a) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...a])
   ff('-f', 'lavfi', '-i', 'testsrc=s=640x360:r=24:d=4', '-f', 'lavfi', '-i', 'sine=d=4', '-pix_fmt', 'yuv420p', path.join(TMP, 'a.mp4')); ff('-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=24:d=2', '-pix_fmt', 'yuv420p', path.join(TMP, 'b.mp4'))
-  ff('-f', 'lavfi', '-i', 'color=red:s=320x180', '-frames:v', '1', path.join(TMP, 'pic.png')); ff('-f', 'lavfi', '-i', 'sine=f=300:d=10', path.join(TMP, 's.wav'))
+  ff('-f', 'lavfi', '-i', 'color=red:s=320x180', '-frames:v', '1', path.join(TMP, 'pic.png')); ff('-f', 'lavfi', '-i', 'sine=f=300:d=10', path.join(TMP, 's.wav')); ff('-f', 'lavfi', '-i', 'anoisesrc=d=3:c=pink:a=0.3:seed=7', path.join(TMP, 'noise.wav')) // 되풀이되는 소리는 싱크를 잴 수 없다
   server = spawn(process.execPath, [path.join(import.meta.dirname, 'server.mjs')], { env, stdio: ['ignore', 'pipe', 'inherit'] }); await new Promise(r => server.stdout.once('data', r))
 })
 after(() => { server.kill(); fs.rmSync(TMP, { recursive: true, force: true }) })
@@ -116,6 +116,32 @@ test('박자: 정하고, 바꾸고, 끈다', async () => {
 test('렌더링: 모든 검사를 통과한다', { timeout: 120000 }, async () => {
   await fresh(29.97); await does('add_clip', { src: 'sources/a.mp4', in: '1s', length: '1s' }); await does('add_clip', { src: 'sources/pic.png', length: '12' }); await does('add_clip', { src: 'sources/b.mp4', length: '20', out: '40' }); await does('add_clip', { src: 'sources/s.wav', length: '2s' }); await does('add_subtitle', { lines: [{ text: '안녕 HELLO' }], at: '10', end: '40', look: { font: 'Bebas Neue' } })
   await does('start_render'); assert.equal((await does('get_render')).state, 'running'); let st; do { await new Promise(r => setTimeout(r, 400)); st = await does('get_render') } while (['running', 'none'].includes(st.state)); assert.equal(st.state, 'done', st.error); assert.ok(st.checks.length >= 5 && st.checks.every(c => c.ok))
+})
+test('렌더링 크기: 비율은 그대로고 늘 짝수다', () => {
+  const of = (width, height) => renderSizes({ width, height }).map(x => [x[0], x[2], x[3]])
+  assert.deepEqual(of(1920, 1080), [[720, 1280, 720], [1080, 1920, 1080], [1440, 2560, 1440], [2160, 3840, 2160]]); assert.deepEqual(of(1080, 1920)[3], [2160, 2160, 3840]); assert.deepEqual(of(1920, 804)[0], [720, 1280, 536])
+  const odd = of(1000, 1000); assert.deepEqual(odd.find(x => x[0] === null), [null, 1000, 1000]); assert.ok(of(1998, 1080).flatMap(x => x.slice(1)).every(n => n % 2 === 0))
+})
+test('파일 형식은 프로젝트가 아니라 렌더링할 때 정한다', async () => {
+  await fresh(); assert.equal('format' in (await does('get_project')).project, false); await assert.rejects(does('set_project', { format: 'h265' }), /format/)
+  await assert.rejects(does('start_render'), /영상이 없습니다/); const wait = (await does('add_clip', { note: '밤바다', length: '2s' })).clip; await assert.rejects(does('start_render'), /밤바다/); assert.match((await does('plan_render')).blocked, /밤바다/)
+  const { track } = await does('add_track', { type: 'video', name: '콘티' }); await does('set_track', { track, position: 2 }); await does('add_clip', { src: 'sources/pic.png', track, at: '0', length: '3s' })
+  const r = await does('plan_render', { quality: 2160 }); assert.equal(r.blocked, null); assert.match(r.fills.join(), /아래 트랙의 장면으로 채웁니다: 밤바다/); assert.deepEqual(r.settings, { width: 3840, height: 2160, fps: 24, format: 'h264' }); assert.equal(r.seconds, 3); assert.ok(r.bytes > 0 && r.upto); assert.ok(wait)
+  await assert.rejects(does('plan_render', { format: 'gif' }), /h264/); await assert.rejects(does('start_render', { quality: 999 }), /720/)
+  const file = path.join(TMP, 'projects', '옛날', 'project.json'); fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file)), format: 'prores' })); assert.equal((await mcp('plan_render', { project: '옛날' })).settings.format, 'prores', '옛 프로젝트에 적힌 형식')
+})
+test('비어 있는 곳을 센다', () => { const c = (id, start, end) => ({ id, start, end, src: 'sources/a.png' }), p = { fps: 24, tracks: [{ type: 'video', items: [c('a', 0, 24), c('b', 48, 72)] }, { type: 'text', items: [{ id: 't', start: 0, end: 96, lines: [{ text: 'x' }] }] }] }; assert.deepEqual(renderPlan(p).fills, ['중간에 비어 있는 1.0초는 검은 화면입니다', '마지막 1.0초는 검은 화면입니다']) })
+test('세 형식과 다른 크기로 렌더링한다. 자막 자리는 같고 프로젝트는 그대로다', { timeout: 180000 }, async () => {
+  const probe = f => JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-of', 'json', f])).streams, gray = (f, w = 320, h = 180) => execFileSync('ffmpeg', ['-v', 'error', '-ss', '0.5', '-i', f, '-frames:v', '1', '-vf', `scale=${w}:${h}:flags=area,format=gray`, '-f', 'rawvideo', '-'])
+  const shots = await Promise.all([['h264', undefined, 1280, 720, 'h264', 'yuv420p'], ['h264', 1080, 1920, 1080, 'h264', 'yuv420p'], ['h265', 1080, 1920, 1080, 'hevc', 'yuv420p10le'], ['prores', undefined, 1280, 720, 'prores', 'yuv422p10le']].map(async ([format, quality, w, h, codec, pix], k) => {
+    const project = (await mcp('create_project', { name: `형식 ${k}`, ratio: '16:9', quality: 720, fps: 24 })).id, go = (name, a = {}) => mcp(name, { project, ...a }); for (const f of ['pic.png', 'noise.wav']) await go('add_source', { file: path.join(TMP, f) })
+    await go('add_clip', { src: 'sources/pic.png', length: '1s' }); await go('add_clip', { src: 'sources/noise.wav', length: '1s' }); await go('add_subtitle', { lines: [{ text: '자막 자리' }], at: '0', end: '1s', look: { size: 120, x: .3, y: .4 } }); const before = JSON.stringify((await go('get_project')).project)
+    assert.deepEqual((await go('start_render', { format, quality })).settings, { width: w, height: h, fps: 24, format }); let st; do { await new Promise(r => setTimeout(r, 300)); st = await go('get_render') } while (st.state === 'running'); assert.equal(st.state, 'done', st.error)
+    const dir = (await go('get_project')).dir, file = path.join(dir, st.file), [v, a] = probe(file); assert.deepEqual([v.width, v.height, v.codec_name, v.pix_fmt, v.r_frame_rate, v.nb_frames], [w, h, codec, pix, '24/1', '24']); assert.ok(a); assert.ok(st.fresh); assert.deepEqual(st.settings, { width: w, height: h, fps: 24, format })
+    assert.equal(!!st.view, format !== 'h264'); if (st.view) assert.equal(probe(path.join(dir, st.view))[0].codec_name, 'h264'); assert.equal(JSON.stringify((await go('get_project')).project), before)
+    const again = await go('plan_render'); assert.equal(again.settings.format, format, '지난번에 고른 형식'); assert.equal(again.settings.width, 1280, '크기는 프로젝트대로'); assert.equal(again.upto, false); return gray(file)
+  }))
+  for (const s of shots.slice(1)) { let d = 0; s.forEach((x, i) => d += Math.abs(x - shots[0][i])); assert.ok(d / s.length < 1.5, `자막 자리가 다르다: ${d / s.length}`) }; assert.ok(new Set(shots[0]).size > 20, '자막이 보인다')
 })
 
 test('Codex가 안 깔려 있어도 설정 파일에 등록되고 있던 내용은 그대로다', async () => {

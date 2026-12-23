@@ -89,7 +89,7 @@ const SCREEN = {
   'POST reveal': async (req, res, id) => { const dir = projectDir(id), st = await renderState(dir); if (st.state !== 'done') throw fail(404, '완성본이 없습니다'); await run('open', ['-R', path.join(dir, st.file)]); json(res, {}) },
 }
 const FILES = { // 소스에서 꺼낸 파일
-  media: file => [file], thumb: async (file, q) => [await thumb(file, Math.max(0, Number(q.get('t')) || 0), q.get('h') === '360' ? 360 : 120), 'max-age=3600'],
+  media: file => [file], thumb: async (file, q) => [await thumb(file, Math.max(0, Number(q.get('t')) || 0), [360, 720].find(h => String(h) === q.get('h')) || 120), 'max-age=3600'],
   peaks: async file => [await peaks(file)], info: async file => [await infoFile(file)],
 }
 

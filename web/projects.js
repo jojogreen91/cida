@@ -1,5 +1,5 @@
 // 첫 화면과 프로젝트 설정
-import { FPS, FORMATS, RATIOS, QUALITIES, sizeOf, label, METERS } from './shared.js'
+import { FPS, RATIOS, QUALITIES, sizeOf, label, METERS } from './shared.js'
 import { S, say, $, morph, el, api } from './core.js'
 import { load, request, act } from './edit.js'
 import { setPlaying, clearPlayer, show } from './player.js'
@@ -48,14 +48,13 @@ $('fps').append(...Object.keys(FPS).map(Number).sort((a, b) => a - b).map(v => e
 $('meter').append(...METERS.map(v => el('option', { value: v, textContent: v })))
 const toneMeter = () => $('meter').disabled = !$('bpm').value
 $('bpm').oninput = toneMeter
-$('format').append(...Object.entries(FORMATS).map(([v, t]) => el('option', { value: v, textContent: t })))
 $('ratios').append(...RATIOS.map(([name, a, b]) => { const k = 26 / Math.max(a, b), box = el('i'); box.style.width = a * k + 'px'; box.style.height = b * k + 'px'; return el('label', {}, el('input', { type: 'radio', name: 'ratio', value: name, required: true }), el('span', { className: 'shape' }, box), el('span', { textContent: name })) }))
 let editing = false
 function chosen() {
   const ratio = document.querySelector('[name=ratio]:checked')?.value, fixed = editing && !matchSize(S.project) && !ratio // 목록에 없는 크기는 그대로 둔다
   if (!ratio && !fixed) return null
   const [width, height] = fixed ? [S.project.width, S.project.height] : sizeOf(RATIOS.find(r => r[0] === ratio), Number($('quality').value))
-  return { width, height, fps: Number($('fps').value), format: $('format').value }
+  return { width, height, fps: Number($('fps').value) }
 }
 const showSize = () => { const c = chosen(); $('size').textContent = c ? `${c.width}×${c.height}` : '화면 비율을 골라 주세요' }
 const gridIn = () => { const bpm = Number($('bpm').value) || 0; return { bpm, ...(bpm && { meter: $('meter').value }) } }
@@ -63,7 +62,7 @@ function ask(edit, focus) {
   editing = edit; const m = edit ? matchSize(S.project) : null
   $('asktitle').textContent = edit ? '프로젝트 설정' : '새 프로젝트'; $('ok').textContent = edit ? '저장' : '만들기'; $('namerow').hidden = $('placerow').hidden = edit; if (!edit) { delete where.dir; $('place').textContent = where.place }; $('name').required = !edit; $('name').value = ''
   document.querySelectorAll('[name=ratio]').forEach(x => { x.checked = x.value === m?.[0]; x.required = !edit || !!m })
-  $('quality').value = m?.[1] ?? 1080; $('fps').value = edit ? S.project.fps : 24; $('format').value = edit ? S.project.format || 'h264' : 'h264'
+  $('quality').value = m?.[1] ?? 1080; $('fps').value = edit ? S.project.fps : 24
   const g = edit && S.project.grid; $('bpm').value = g?.bpm ?? ''; $('meter').value = g?.meter || '4/4'; toneMeter()
   showSize(); $('ask').showModal(); if (focus) $(focus).focus()
 }

@@ -9,7 +9,7 @@ import fsp from 'node:fs/promises'
 import path from 'node:path'
 import { spawn, execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { FPS, FORMATS, RATIOS, QUALITIES, METERS, LOOK_SCHEMA, TEXT_LOOK, MEDIA, fail, checkSettings, fontList, rateOf, sizeOf, kind, label, speed, fit, trimLimit, trimEnd, changeFps, byStart, timecode } from './lib.mjs'
+import { FPS, FORMATS, RATIOS, QUALITIES, METERS, LOOK_SCHEMA, TEXT_LOOK, MEDIA, fail, checkSettings, fontList, rateOf, sizeOf, renderSizes, renderPlan, kind, label, speed, fit, trimLimit, trimEnd, changeFps, byStart, timecode } from './lib.mjs'
 import { ROOT, PROJECTS, projectDir, listProjects, remember, idOf, read, edit, step, alone, mediaPath, writeFile, pretty } from './store.mjs'
 import { info, thumb, listSources, addSource } from './media.mjs'
 
@@ -20,7 +20,8 @@ const CLIP = text('클립 id. get_project에 나온다'), TRACK = text('트랙 i
 const LINES = { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, ...LOOK_SCHEMA }, required: ['text'] }, description: '자막 줄들. 줄마다 모양을 따로 줄 수도 있다' }
 const LOOKS = { type: 'object', properties: LOOK_SCHEMA, description: '바꿀 모양만 적는다. 안 적은 것은 그대로다' }
 const OFF = { type: 'array', items: { type: 'string' }, description: '따로 정한 모양 중 지워서 원래대로 돌릴 이름들. 예: ["color"]' }
-const SETTINGS = { ratio: { type: 'string', enum: RATIOS.map(r => r[0]), description: '화면 비율' }, quality: { type: 'integer', enum: QUALITIES.map(q => q[0]), description: '화질. 짧은 변의 픽셀' }, width: { type: 'integer', description: '비율과 화질 대신 크기를 직접 정할 때' }, height: { type: 'integer', description: 'width와 같이 쓴다' }, fps: { type: 'number', enum: Object.keys(FPS).map(Number).sort((a, b) => a - b), description: '초당 프레임' }, format: { type: 'string', enum: Object.keys(FORMATS), description: Object.entries(FORMATS).map(([k, v]) => `${k}: ${v}`).join(' / ') } }
+const SETTINGS = { ratio: { type: 'string', enum: RATIOS.map(r => r[0]), description: '화면 비율' }, quality: { type: 'integer', enum: QUALITIES.map(q => q[0]), description: '화질. 짧은 변의 픽셀' }, width: { type: 'integer', description: '비율과 화질 대신 크기를 직접 정할 때' }, height: { type: 'integer', description: 'width와 같이 쓴다' }, fps: { type: 'number', enum: Object.keys(FPS).map(Number).sort((a, b) => a - b), description: '초당 프레임' } }
+const RENDER = { format: { type: 'string', enum: Object.keys(FORMATS), description: `파일 형식. ${Object.entries(FORMATS).map(([k, [name, use]]) => `${k}: ${name}. ${use}`).join(' / ')} 비우면 지난번에 고른 형식, 없으면 h264` }, quality: { type: 'integer', enum: QUALITIES.map(q => q[0]), description: '크기. 짧은 변의 픽셀(1080이면 Full HD, 2160이면 4K). 비율은 프로젝트 그대로다. 비우면 프로젝트 크기' } }
 
 const GRID = { bpm: number('음악의 빠르기. 1분에 4분음표가 몇 번인지. 0이면 박자를 끈다'), meter: { type: 'string', enum: METERS, description: '박자. 비우면 4/4' }, bar1: number('음악의 첫 마디가 시작하는 초. 비우면 0') }
 
@@ -61,7 +62,7 @@ function settings(a, base = {}) {
     const now = base.width && RATIOS.flatMap(r => QUALITIES.map(([q]) => [r[0], q, ...sizeOf(r, q)])).find(x => x[2] === base.width && x[3] === base.height), ratio = a.ratio || now?.[0]
     if (!ratio) throw fail(400, '화면 비율을 정해 주세요'); [width, height] = sizeOf(RATIOS.find(r => r[0] === ratio), a.quality || now?.[1] || 1080)
   }
-  return checkSettings({ width, height, fps: a.fps ?? base.fps, format: a.format ?? base.format ?? 'h264' })
+  return checkSettings({ width, height, fps: a.fps ?? base.fps })
 }
 
 function gridOf(a, base) { // 박자는 없어도 된다(null)
@@ -75,9 +76,15 @@ const run = promisify(execFile), isRenderer = pid => run('ps', ['-o', 'command='
 export async function renderState(dir) {
   const st = await fsp.readFile(path.join(dir, 'render.json'), 'utf8').then(JSON.parse).catch(() => ({ state: 'none' }))
   if (st.state === 'running' && !await isRenderer(st.pid)) return { ...st, state: 'failed', step: '실패했습니다', error: '렌더링이 도중에 꺼졌습니다' }
-  if (st.state === 'done' && !fs.existsSync(path.join(dir, st.file))) return { state: 'none' }
+  if (st.state === 'done' && !fs.existsSync(path.join(dir, st.file))) return { state: 'none', settings: st.settings }
   if (st.state === 'done') st.fresh = (await fsp.stat(path.join(dir, 'project.json'))).mtimeMs <= Date.parse(st.started) // 렌더링한 뒤로 편집이 그대로인지
   return st
+}
+async function planRender(dir, a) { // 고른 형식과 크기로 무엇이 나올지. 고르지 않은 것은 지난번 형식과 프로젝트 크기
+  const { project: p } = await read(dir), st = await renderState(dir), size = renderSizes(p).find(x => a.quality ? x[0] === a.quality : x[2] === p.width && x[3] === p.height); if (!size) throw fail(400, `이 프로젝트는 그 크기로 렌더링할 수 없습니다. 쓸 수 있는 quality: ${renderSizes(p).map(x => x[0]).filter(Boolean).join(', ')}`)
+  const format = [a.format, st.settings?.format, p.format, 'h264'].find(f => FORMATS[f]), settings = { width: size[2], height: size[3], fps: p.fps, format }, plan = renderPlan(p), dots = (s, sec) => s.width * s.height * rateOf(s.fps) * sec
+  const known = st.state === 'done' && st.settings?.format === format // 같은 형식으로 만든 것이 있으면 거기에 견주고, 없으면 넉넉하게 잡는다
+  return { settings, plan, upto: !known, bytes: Math.round(known ? st.bytes * dots(settings, plan.seconds) / dots(st.settings, st.seconds) : dots(settings, plan.seconds) * FORMATS[format][3] / 8) }
 }
 
 export const picked = new Set([PROJECTS]) // 새 프로젝트는 기본 폴더나, 사용자가 맥의 폴더 창에서 고른 곳에만 만든다
@@ -104,7 +111,7 @@ export const ACTIONS = {
     async run(ctx) { const { project, rev } = await read(ctx.dir), end = Math.max(0, ...all(project).map(i => i.end)); return { project: { ...project, name: path.basename(ctx.dir) }, rev, length: end, timecode: timecode(end, project.fps).join(''), dir: ctx.dir, view: await fsp.readFile(path.join(ctx.dir, 'view.json'), 'utf8').then(JSON.parse).catch(() => null) } },
   },
   set_project: {
-    title: '프로젝트 설정', about: '화면 비율, 화질, 초당 프레임, 렌더링 형식, 음악의 박자(bpm, meter, bar1)를 바꾼다. 적은 것만 바뀐다. 박자를 정하면 사용자가 눈금을 마디로 볼 수 있다. 초당 프레임을 바꾸면 모든 클립의 프레임 번호가, 크기를 바꾸면 글자 크기가 같이 맞춰진다.', input: { ...SETTINGS, ...GRID },
+    title: '프로젝트 설정', about: '화면 비율, 화질, 초당 프레임, 음악의 박자(bpm, meter, bar1)를 바꾼다. 적은 것만 바뀐다. 박자를 정하면 사용자가 눈금을 마디로 볼 수 있다. 초당 프레임을 바꾸면 모든 클립의 프레임 번호가, 크기를 바꾸면 글자 크기가 같이 맞춰진다. 파일 형식은 렌더링할 때 start_render에서 고른다.', input: { ...SETTINGS, ...GRID },
     edit(p, a) {
       const s = settings(a, p), k = s.width / p.width; p.grid = gridOf(a, p.grid)
       if (k !== 1) { // 글자 크기는 화면에 맞춰 같이 바뀐다
@@ -233,10 +240,18 @@ export const ACTIONS = {
   redo: { title: '다시 하기', about: '되돌린 것을 다시 한다.', input: {}, run: ctx => step(ctx.dir, false) },
 
   // ---- 렌더링 ----
-  start_render: { title: '렌더링 시작', about: '완성 영상을 만들기 시작한다. 사용자가 원할 때만 한다. 결과는 프로젝트의 renders 폴더에 생긴다. 진행은 get_render로 본다.', input: {}, async run(ctx) { if ((await renderState(ctx.dir)).state === 'running') throw fail(409, '이미 렌더링하고 있습니다'); const p = spawn(process.execPath, [path.join(ROOT, 'render.mjs'), ctx.dir], { stdio: 'ignore', detached: true }); p.on('error', console.error); p.unref()
-    if (p.pid) { const file = path.join(ctx.dir, 'render.json'); await fsp.writeFile(file + '.new', JSON.stringify({ state: 'running', pid: p.pid, percent: 0, step: '준비하는 중', started: new Date().toISOString() })); await fsp.rename(file + '.new', file) } // 바로 물어봐도 지난번 결과가 나오지 않게
-    return { note: '렌더링을 시작했습니다' } } },
-  get_render: { title: '렌더링 상태', about: '렌더링이 얼마나 됐는지, 끝났으면 파일과 검사 결과를 보여 준다. state는 none, running, done, failed, cancelled. done일 때 fresh가 false면 렌더링한 뒤에 편집이 바뀐 것이다. warnings는 사용자에게 알려 줄 것이다.', input: {}, read: true, run: ctx => renderState(ctx.dir) },
+  plan_render: { title: '렌더링 미리 보기', about: '렌더링하면 어떤 파일이 나올지 미리 본다. 만들지는 않는다. 크기, 길이, 예상 용량(bytes. upto가 true면 보통 이보다 작다), 저장 위치, 비어 있는 곳을 채우는 방법(fills), 렌더링할 수 없는 까닭(blocked)을 보여 준다.', input: RENDER, read: true, run: async (ctx, a) => { const { settings, plan, bytes, upto } = await planRender(ctx.dir, a); return { settings, seconds: plan.seconds, bytes, upto, place: pretty(path.join(ctx.dir, 'renders')), fills: plan.fills, blocked: plan.blocked } } },
+  start_render: {
+    title: '렌더링 시작', about: '완성 영상을 만들기 시작한다. 사용자가 원할 때만 한다. 형식과 크기는 이번에 만드는 파일에만 적용되고 프로젝트는 바뀌지 않는다. 사용자가 용도(올리기, 다른 편집 프로그램에 넘기기)를 말하면 맞는 형식을 고른다. 결과는 프로젝트의 renders 폴더에 생긴다. 진행은 get_render로 본다.', input: RENDER,
+    async run(ctx, a) {
+      if ((await renderState(ctx.dir)).state === 'running') throw fail(409, '이미 렌더링하고 있습니다')
+      const { settings: s, plan } = await planRender(ctx.dir, a); if (plan.blocked) throw fail(409, plan.blocked, '빈 컷은 replace_clip으로 채우거나 remove_clip으로 뺀다')
+      const p = spawn(process.execPath, [path.join(ROOT, 'render.mjs'), ctx.dir, s.format, `${s.width}x${s.height}`], { stdio: 'ignore', detached: true }); p.on('error', console.error); p.unref()
+      if (p.pid) { const file = path.join(ctx.dir, 'render.json'); await fsp.writeFile(file + '.new', JSON.stringify({ state: 'running', pid: p.pid, percent: 0, step: '준비하는 중', started: new Date().toISOString(), settings: s })); await fsp.rename(file + '.new', file) } // 바로 물어봐도 지난번 결과가 나오지 않게
+      return { note: '렌더링을 시작했습니다', settings: s }
+    },
+  },
+  get_render: { title: '렌더링 상태', about: '렌더링이 얼마나 됐는지, 끝났으면 파일과 검사 결과를 보여 준다. settings는 그 렌더링의 크기, 초당 프레임, 형식이다. state는 none, running, done, failed, cancelled. done일 때 fresh가 false면 렌더링한 뒤에 편집이 바뀐 것이다. warnings는 사용자에게 알려 줄 것이다.', input: {}, read: true, run: ctx => renderState(ctx.dir) },
   cancel_render: { title: '렌더링 취소', about: '하고 있는 렌더링을 멈춘다.', input: {}, async run(ctx) { const st = await renderState(ctx.dir); if (st.state === 'running') process.kill(st.pid, 'SIGTERM'); return {} } },
 
   read_guide: { title: 'CIDA 설명서', about: 'CIDA로 작업하는 방법. 처음 쓸 때 한 번 읽는다.', input: {}, read: true, global: true, run: async () => ({ guide: await fsp.readFile(path.join(ROOT, 'GUIDE.md'), 'utf8') }) },

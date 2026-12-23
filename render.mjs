@@ -1,5 +1,5 @@
 // 렌더러: project.json을 완성 영상 하나로 만들고, 결과를 스스로 검사한다.
-// 실행: node render.mjs <프로젝트 폴더>   진행 상황과 검사 결과: <프로젝트>/render.json
+// 실행: node render.mjs <프로젝트 폴더> [h264|h265|prores] [가로x세로]   안 적으면 h264, 프로젝트 크기. 진행 상황과 검사 결과: <프로젝트>/render.json
 //
 // 원리
 // 1. 프로젝트의 시간은 전부 정수 프레임이라 그대로 쓴다. 초로 바꾸는 것은 원본 파일에서 꺼낼 때뿐이다.
@@ -15,10 +15,10 @@ import { spawn, execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { once } from 'node:events'
 import { pathToFileURL } from 'node:url'
-import { FPS, shownCuts, checkSettings, checkFrames, checkTexts, toFrames, toLooks, rateOf, sourcePath, isImage } from './lib.mjs'
+import { FPS, FORMATS, shownCuts, renderPlan, checkSettings, checkFrames, checkTexts, toFrames, toLooks, rateOf, sourcePath, isImage } from './lib.mjs'
 
 const run = promisify(execFile)
-const dir = path.resolve(process.argv[2] || '')
+const dir = path.resolve(process.argv[2] || ''), wants = { format: process.argv[3], size: /^(\d+)x(\d+)$/.exec(process.argv[4] || '') } // 형식과 크기는 이번 파일에만 쓴다
 const RATE = 48000
 const CODECS = {
   h264: { ext: '.mp4', pix: 'yuv420p', name: 'h264', video: ['-c:v', 'libx264', '-preset', 'slow', '-crf', '16', '-profile:v', 'high'], audio: ['-c:a', 'aac', '-b:a', '320k'], more: ['-movflags', '+faststart'] },
@@ -187,19 +187,19 @@ const name = i => `${i.src ? path.basename(i.src) : i.note || '이름 없는 컷
 
 async function main() {
   const project = JSON.parse(await fsp.readFile(path.join(dir, 'project.json'), 'utf8')) // 시작할 때의 편집으로 끝까지 간다
-  const { width: W, height: H, fps, format } = checkSettings(project), rate = FPS[fps], F = rateOf(fps); toFrames(project); toLooks(project); checkFrames(project); checkTexts(project); nominal = Math.round(fps)
+  const format = wants.format || (FORMATS[project.format] ? project.format : 'h264'); if (!Object.hasOwn(CODECS, format)) throw new Error('파일 형식은 h264, h265, prores 중 하나입니다')
+  const { width: W, height: H, fps } = checkSettings({ ...project, ...(wants.size && { width: Number(wants.size[1]), height: Number(wants.size[2]) }) }), settings = { width: W, height: H, fps, format }; checkSettings(project); report({ settings }, true) // 자막 크기는 project.width에 견준 비율이라 다른 크기로 만들어도 자리가 같다
+  const rate = FPS[fps], F = rateOf(fps); toFrames(project); toLooks(project); checkFrames(project); checkTexts(project); nominal = Math.round(fps)
   const codec = CODECS[format], pix = codec.pix, wide = pix.includes('10'), warnings = [], small = new Set()
   const visible = type => project.tracks.filter(t => t.type === type && !t.hidden).flatMap(t => t.items).filter(i => i.end > i.start).sort((a, b) => a.start - b.start)
   const videos = visible('video'), shown = shownCuts(project) // 트랙이 여러 개면 위에 있는 것만 보이고 들린다
   const audios = project.tracks.find(t => t.type === 'audio' && !t.hidden)?.items.filter(i => i.end > i.start) || []
   const texts = visible('text').map(item => ({ item, from: item.start, to: item.end }))
-  if (!videos.length && !texts.length) throw new Error('타임라인에 영상이 없습니다')
-  const unmade = [...new Set(shown.filter(c => !c.item.src).map(c => name(c.item)))]; if (unmade.length) throw new Error(`아직 영상이 없는 컷이 있습니다: ${unmade.join(', ')}`)
-  const N = Math.max(...[...videos, ...audios, ...texts.map(t => t.item)].map(i => i.end))
+  const { frames: N, blocked, fills } = renderPlan(project); if (blocked) throw new Error(blocked)
 
   // 타임라인을 빈틈까지 포함해 프레임 단위 조각으로
   const locate = src => sourcePath(dir, src, () => project.roots), cuts = [], sounds = []; let cursor = 0
-  const covered = videos.filter(i => !i.src).map(name); if (covered.length) warnings.push(`아직 영상이 없는 컷은 아래 트랙으로 채웠습니다: ${covered.join(', ')}`)
+  warnings.push(...fills.map(t => t.replace('채웁니다', '채웠습니다')))
   for (const { item: i, from, to } of shown) {
     const file = await locate(i.src).catch(() => { throw new Error(`${name(i)} 소스를 찾을 수 없습니다: ${i.src}`) }), image = isImage(file)
     const speed = image || i.out == null ? 1 : (i.out - (i.in || 0)) / (i.end - i.start), offset = from - i.start
@@ -217,14 +217,15 @@ async function main() {
     }
   }
   if (small.size) warnings.push(`원본이 작아 흐릴 수 있습니다: ${[...small].join(', ')}`)
-  if (cursor < N) { cuts.push({ from: cursor, to: N }); if (videos.length && N - cursor > 1) warnings.push(`마지막 ${((N - cursor) / F).toFixed(1)}초는 검은 화면입니다`) }
+  if (cursor < N) cuts.push({ from: cursor, to: N })
   for (const i of audios) { const file = await locate(i.src).catch(() => { throw new Error(`${name(i)} 소스를 찾을 수 없습니다: ${i.src}`) }); if (!(await probe(file)).audio) throw new Error(`${name(i)} 소스에 소리가 없습니다`); sounds.push({ file, start: i.start / F, end: i.end / F, in: (i.in || 0) / F, speed: 1 }) }
 
   const out = path.join(dir, 'renders'); await fsp.mkdir(out, { recursive: true })
   const d = new Date(), two = x => String(x).padStart(2, '0'), stamp = `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}`
-  const result = `${path.basename(dir)}_${W}x${H}_${stamp}${codec.ext}`, part = path.join(out, `.${stamp}.part${codec.ext}`)
+  const result = `${path.basename(dir)}_${W}x${H}_${stamp}${codec.ext}`, part = path.join(out, `.${stamp}.part${codec.ext}`), view = format === 'h264' ? null : path.join(out, `.${stamp}.view.mp4`)
   const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'cida-render-'))
-  cleanup = () => { fs.rmSync(part, { force: true }); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }) }
+  let made = false
+  cleanup = () => { fs.rmSync(part, { force: true }); if (view && !made) fs.rmSync(view, { force: true }); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }) }
   warnings.splice(0, Infinity, ...new Set(warnings)); report({ total: N, step: '글자와 소리 준비하는 중' }, true)
   if (texts.length) await drawTexts(texts, project, W, H, tmp)
   const sound = await mixAudio(sounds, N / F, tmp)
@@ -269,8 +270,13 @@ async function main() {
   }
   const bad = checks.filter(c => !c.ok); report({ checks, warnings })
   if (bad.length) throw new Error(`검사를 통과하지 못했습니다: ${bad.map(c => `${c.label} ${c.detail}`).join(', ')}`)
+  if (view) { // 브라우저가 못 여는 형식이라 창에서 볼 가벼운 영상을 따로 둔다. 지난번 것은 지운다. 못 만들어도 완성본에는 상관없다
+    report({ step: '마무리하는 중', percent: 99 }, true)
+    await ffmpeg(['-i', part, '-vf', `scale=w='if(gt(iw,ih),-2,min(iw,1080))':h='if(gt(iw,ih),min(ih,1080),-2)',format=yuv420p`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart', view], ['ignore', 'ignore', 'pipe']).done.catch(() => fs.rmSync(view, { force: true })); made = fs.existsSync(view)
+  }
+  for (const f of await fsp.readdir(out)) if (/^\.\d{8}-\d{6}\.view\.mp4$/.test(f) && path.join(out, f) !== view) await fsp.rm(path.join(out, f), { force: true })
   await fsp.rename(part, path.join(out, result)); cleanup()
-  report({ state: 'done', percent: 100, step: '완료', file: 'renders/' + result, bytes: (await fsp.stat(path.join(out, result))).size, seconds: N / F, took: Math.round((Date.now() - new Date(state.started)) / 1000), settings: { width: W, height: H, fps, format } }, true)
+  report({ state: 'done', percent: 100, step: '완료', file: 'renders/' + result, bytes: (await fsp.stat(path.join(out, result))).size, seconds: N / F, took: Math.round((Date.now() - new Date(state.started)) / 1000), view: made ? 'renders/' + path.basename(view) : undefined }, true)
   console.log(JSON.stringify(state, null, 1))
 }
 
@@ -281,5 +287,5 @@ if (!fs.existsSync(path.join(dir, 'project.json'))) { console.error('프로젝�
 const prev = fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile, 'utf8')) : {}
 const alive = pid => { try { process.kill(pid, 0); return true } catch { return false } }
 if (prev.state === 'running' && prev.pid !== process.pid && alive(prev.pid)) { console.error('이미 렌더링하고 있습니다'); process.exit(3) }
-report({}, true)
+report(prev.pid === process.pid && prev.settings ? { settings: prev.settings } : {}, true)
 main().catch(e => { console.error(e.stack); stop({ state: 'failed', step: '실패했습니다', error: e.message }, 1) })

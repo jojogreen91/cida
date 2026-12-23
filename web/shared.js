@@ -2,7 +2,12 @@
 // 시간은 전부 정수 프레임이다. 초는 원본 파일에서 꺼내거나 글자로 보여 줄 때만 계산한다.
 export const FPS = { 23.976: '24000/1001', 24: '24', 25: '25', 29.97: '30000/1001', 30: '30', 50: '50', 59.94: '60000/1001', 60: '60' } // 화면의 숫자 -> 방송 규격의 정확한 분수
 export const rateOf = fps => { const [n, d = 1] = FPS[fps].split('/').map(Number); return n / d }
-export const FORMATS = { h264: 'H.264 MP4, 어디서나 재생', h265: 'H.265 MP4 10비트, 같은 화질에 작은 용량', prores: 'ProRes 422 HQ MOV, 원본 보관과 후반 작업' }
+// 렌더링할 때 고르는 파일 형식: [이름, 고를 때 읽는 말, 다 만든 뒤에 읽는 말, 장면의 점 하나에 드는 비트(넉넉하게 잡은 값, 예상 용량에 쓴다)]
+export const FORMATS = {
+  h264: ['H.264 (MP4)', '어디서나 재생됩니다. 보내거나 올릴 때 좋습니다.', '어디서나 재생됩니다. 그대로 보내거나 올리면 됩니다.', .5],
+  h265: ['H.265 (MP4)', '용량이 작습니다. 오래된 기기는 못 열 수 있습니다.', '용량이 작습니다. 오래된 기기는 못 열 수 있습니다.', .35],
+  prores: ['ProRes (MOV)', '용량이 큽니다. 다른 편집 프로그램에 넘길 때 씁니다.', '다른 편집 프로그램에 넘기는 파일입니다.', 3.6],
+}
 export const RATIOS = [['16:9', 16, 9], ['9:16', 9, 16], ['1:1', 1, 1], ['4:5', 4, 5], ['4:3', 4, 3], ['2.39:1', 2.39, 1]]
 export const QUALITIES = [[720, 'HD (720)'], [1080, 'Full HD (1080)'], [1440, 'QHD (1440)'], [2160, '4K (2160)']]
 const even = x => Math.round(x / 2) * 2
@@ -23,6 +28,23 @@ export function shownCuts(p) { // 보이는 것만 시간 순서로 [{item, from
   const list = p.tracks.filter(t => t.type === 'video' && !t.hidden).flatMap(t => t.items), at = [...new Set(list.flatMap(i => [i.start, i.end]))].sort((a, b) => a - b), cuts = []
   for (let n = 0; n + 1 < at.length; n++) { const item = shownAt(p, at[n]), last = cuts.at(-1); if (!item) continue; if (last?.item === item && last.to === at[n]) last.to = at[n + 1]; else cuts.push({ item, from: at[n], to: at[n + 1] }) }
   return cuts
+}
+// ---- 렌더링: 크기와, 만들기 전에 알 수 있는 것 ----
+const shortSide = p => p.width / p.height > 16 / 9 + .01 ? p.width * 9 / 16 : Math.min(p.width, p.height) // 화질 숫자(720, 1080…)를 세는 방법은 sizeOf와 같다
+export function renderSizes(p) { // 이 프로젝트를 렌더링할 수 있는 크기 [화질, 이름, 가로, 세로]. 비율은 프로젝트 그대로. 화질이 null이면 목록에 없는 프로젝트 크기다
+  const own = shortSide(p), list = QUALITIES.map(([q, name]) => [q, name.replace(/ \(.*/, ''), even(p.width * q / own), even(p.height * q / own)]), mine = list.find(x => Math.abs(x[2] - p.width) <= 2 && Math.abs(x[3] - p.height) <= 2)
+  if (mine) { mine[2] = p.width; mine[3] = p.height } else list.push([null, '프로젝트 크기', p.width, p.height])
+  return list.filter(x => x[2] <= 8192 && x[3] <= 8192).sort((a, b) => a[2] - b[2])
+}
+export function renderPlan(p) { // 길이, 렌더링할 수 없는 까닭(blocked), 비어 있는 곳을 어떻게 채우는지. 렌더링 창과 렌더러가 같이 쓴다
+  const on = type => p.tracks.filter(t => t.type === type && !t.hidden).flatMap(t => t.items).filter(i => i.end > i.start), n = Math.round(p.fps)
+  const videos = on('video'), texts = on('text'), sounds = p.tracks.find(t => t.type === 'audio' && !t.hidden)?.items || [], cuts = shownCuts(p), frames = Math.max(0, ...[...videos, ...texts, ...sounds].map(i => i.end))
+  const names = list => [...new Set(list)].map(i => `${label(i)} (${Math.floor(i.start / n / 60)}:${two(Math.floor(i.start / n) % 60)})`).join(', '), wait = cuts.filter(c => !c.item.src).map(c => c.item), covered = videos.filter(i => !i.src && !wait.includes(i))
+  const last = Math.max(0, ...cuts.map(c => c.to)), tail = frames - last, hole = last - cuts.reduce((s, c) => s + c.to - c.from, 0), sec = f => (f / rateOf(p.fps)).toFixed(1)
+  return {
+    frames, seconds: frames / rateOf(p.fps), blocked: !videos.length && !texts.length ? '타임라인에 영상이 없습니다' : wait.length ? `아직 영상이 없는 컷이 있습니다: ${names(wait)}` : null,
+    fills: videos.length ? [covered.length && `영상이 없는 컷은 아래 트랙의 장면으로 채웁니다: ${names(covered)}`, hole > 1 && `중간에 비어 있는 ${sec(hole)}초는 검은 화면입니다`, tail > 1 && `마지막 ${sec(tail)}초는 검은 화면입니다`].filter(Boolean) : [],
+  }
 }
 export const byStart = track => track.items.sort((a, b) => a.start - b.start)
 

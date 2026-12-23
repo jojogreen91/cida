@@ -2,7 +2,7 @@
 import fsp from 'node:fs/promises'
 import path from 'node:path'
 import { readFileSync } from 'node:fs'
-import { FPS, FORMATS, rateOf, label } from './web/shared.js'
+import { FPS, rateOf, label } from './web/shared.js'
 export * from './web/shared.js'
 
 export const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json',
@@ -12,12 +12,11 @@ export const MEDIA = new Set(Object.keys(MIME).filter(e => e !== '.svg' && /^(vi
 export const isImage = file => /^image/.test(MIME[path.extname(file).toLowerCase()] || '')
 export const fail = (status, message, hint) => Object.assign(new Error(message), { status, hint }) // hint: AI에게만 덧붙이는 해결 방법
 
-export function checkSettings({ width, height, fps, format }) {
+export function checkSettings({ width, height, fps }) {
   const size = n => Number.isInteger(n) && n % 2 === 0 && n >= 64 && n <= 8192
   if (!size(width) || !size(height)) throw fail(400, '화면 크기를 정해 주세요')
   if (!FPS[fps]) throw fail(400, '초당 장면 수를 정해 주세요')
-  if (!FORMATS[format]) throw fail(400, '파일 형식을 정해 주세요')
-  return { width, height, fps, format }
+  return { width, height, fps }
 }
 
 // "sources/a.mp4"는 프로젝트 폴더 안, "mv:a/b.mp4"는 project.json의 roots.mv 폴더 안. 그 밖은 못 읽는다.
