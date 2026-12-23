@@ -1,0 +1,169 @@
+/* 한 장으로 이어진 밝은 판. 누르는 것은 올라와 있고(--up), 보거나 적는 것은 들어가 있다(--in). 칸을 나누는 선과 판은 두지 않는다.
+   강조색은 주황 하나: 재생선, 고른 컷, 그 화면에서 제일 중요한 버튼 하나.
+   격자: 바깥 여백 --edge, 오른쪽 줄 너비 --col, 버튼 높이 --h. 위 버튼, 소스, 확대 막대가 모두 오른쪽 줄에 맞는다. */
+:root { color-scheme: light; --r:11px; --R:15px; --edge:22px; --gap:18px; --side:212px; --h:40px;
+  --bg:linear-gradient(170deg,#ececee,#e1e2e5) fixed; --ink:#3b3c42; --press:#2b2c31; --dim:#6a6c73; --head:#ff4d00;
+  --glide:cubic-bezier(.22,1,.36,1); --pop:cubic-bezier(.3,1.5,.55,1);
+  --face:linear-gradient(180deg,#fbfbfc,#e6e7ea); --hot:linear-gradient(180deg,#f4622a,#e4521a);
+  /* 깊이는 얇은 선과 옅은 그림자로만. 빛은 위에서만 온다: 들어간 곳은 위쪽에만 그림자가 지고 아래 끝에 밝은 선이 생긴다. 검은 테두리와 사방으로 번지는 안쪽 그림자는 쓰지 않는다 */
+  --up:0 0 0 .5px #00000024, 0 1px 2px #00000030, 0 4px 10px #00000021, -1px -2px 4px #fffc, inset 0 1px 0 #fff; --up-big:0 0 0 .5px #0000001f, 0 2px 4px #0000002b, 0 10px 22px #00000024, -2px -3px 7px #fffc, inset 0 1px 0 #fff;
+  --down:inset 0 2px 5px #00000042, 0 0 0 .5px #00000024, 0 1px 0 #fff;
+  --well:#d4d5da; --in:inset 0 7px 9px -7px #00000059, inset 0 1px 1px #00000021, inset 0 0 0 .5px #0000001a, 0 1px 0 #fff;
+  --glass:inset 0 12px 14px -10px #00000080, inset 0 1.5px 1px #00000040, inset 0 0 0 .5px #00000038, 0 1px 0 #fff }
+* { box-sizing: border-box; margin: 0 }
+[hidden] { display: none !important }
+html, body { height: 100% }
+body { --deck: max(clamp(190px, 26vh, 320px), min(238px, 50vh)); /* 타임라인 높이. 라인 네 줄이 들어가고 더 많으면 위아래로 넘긴다 */ display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: auto auto auto; align-content: center; --w: min(100vw - 2 * var(--edge) - var(--gap) - var(--side), (100vh - 146px - var(--deck)) * var(--ratio, 1)); --col: clamp(var(--side), 100vw - 2 * var(--edge) - var(--gap) - var(--w), 340px); background: var(--bg); color: var(--ink); font: 14px/1.5 Outfit, "Asta Sans", "Apple SD Gothic Neo", system-ui, sans-serif; letter-spacing: -.01em; -webkit-font-smoothing: antialiased; overflow: hidden }
+button, select, input { font: inherit; color: inherit }
+button, .upload { border: 0; border-radius: 99px; height: var(--h); padding: 0 18px 1px; display: inline-flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 600; letter-spacing: -.01em; line-height: 1; color: var(--press); cursor: pointer; background: var(--face); box-shadow: var(--up); white-space: nowrap }
+button:hover, .upload:hover { filter: brightness(1.02) } button:not(.bare):active, .upload:active { box-shadow: var(--down); filter: none }
+#render, #new, #ok, #outplay { background: var(--hot); color: #fffaf7; --up:0 0 0 .5px #b8380099, 0 1px 2px #7a260047, 0 4px 11px #d9420047, -1px -2px 4px #fffc, inset 0 1px 0 #ffffff73; --up-big:0 0 0 .5px #b8380099, 0 2px 4px #7a260040, 0 10px 22px #d942004d, -2px -3px 7px #fffc, inset 0 1px 0 #ffffff73; --down:inset 0 2px 5px #7a2600a6, 0 1px 0 #fff }
+:focus-visible, .upload:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: 3px }
+
+header { display: flex; align-items: center; gap: var(--gap); padding: 16px var(--edge) 14px }
+#gohome { flex: none; height: var(--h); padding: 0; background: none; box-shadow: none; border-radius: 6px } #gohome img { display: block; height: 40px; filter: drop-shadow(-.8px -1px .5px #fff) drop-shadow(1px 2px 1.6px #74767e) }
+/* 제목은 글자 자체가 로고처럼 판에서 올라온다. 로고와 같은 색, 같은 빛 */
+#title { flex: 0 1 auto; min-width: 60px; max-width: 44vw; height: var(--h); line-height: var(--h); padding: 0 4px; font-size: 29px; font-weight: 800; letter-spacing: -.03em; color: #eaebed; filter: drop-shadow(-.8px -1px .5px #fff) drop-shadow(.4px .6px .4px #5c5e66) drop-shadow(1px 2px 1.6px #74767e); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#say { flex: 1; min-width: 0; display: flex; gap: 16px; justify-content: flex-end; white-space: nowrap; overflow: hidden; color: var(--dim) } #work, #status.warn { color: var(--ink); font-weight: 600 }
+#acts { flex: none; width: var(--col); display: grid; grid-template-columns: 1fr 1fr; gap: 12px } #acts button { padding: 0 0 1px }
+
+body.tall main { grid-template-areas: 'stage bin' 'controls controls' } /* 미리보기가 좁으면(세로 영상, 작은 창) 재생 줄이 끝까지 쓴다 */
+main { display: grid; grid-template-columns: var(--w) minmax(0,1fr); grid-template-areas: 'stage bin' 'controls bin'; padding: 0 var(--edge); column-gap: var(--gap) }
+/* 영상 칸은 영상 비율 그대로라 띠가 안 생긴다. 타임라인은 창 높이의 4분의 1쯤을 먼저 갖고 남는 높이도 쓴다. 남는 폭은 소스 목록이 쓴다 */
+#stage { grid-area: stage; width: var(--w); height: calc(var(--w) / var(--ratio, 1)); position: relative }
+#fit { width: 100%; height: 100% }
+#frame { position: relative; overflow: hidden; container-type: inline-size; width: 100%; height: 100% }
+/* 영상 위에는 그림자도 빛도 얹지 않는다. 깊이는 바깥 가장자리에서만 낸다 */
+#stage #frame { background: #000 center/cover; border-radius: 6px; box-shadow: 0 0 0 1px #0000002e, 0 -2px 3px 1px #00000029, 0 2.5px 0 1px #fff }
+
+ /* 렌더링용 text.html에는 안 걸리게 #stage 안에서만 */
+#stage #frame:has(> #empty:not(:empty)) { background: var(--well) }
+#layers > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; visibility: hidden } #layers > .on { visibility: visible }
+#layers:has(+ #texts + #empty:not(:empty)) > .on { visibility: hidden }
+/* 자막의 모양은 text.js가 정한다. 여기에는 어디서나 같은 뼈대만 둔다 */
+#texts div { position: absolute; white-space: pre; width: max-content; font-synthesis: none } /* 없는 굵기를 억지로 만들지 않는다 */ #texts p { margin: 0 } #texts span { -webkit-box-decoration-break: clone; box-decoration-break: clone }
+#empty { position: absolute; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center; color: var(--dim); pointer-events: none; font-variant-numeric: tabular-nums } #empty:empty { display: none }
+
+#bin { grid-area: bin; min-width: 0; display: flex; flex-direction: column; gap: 14px; height: 0; min-height: calc(100% - 14px) }
+.upload { position: relative; flex: none; align-self: flex-end; width: var(--col) } .upload input { position: absolute; inset: 0; opacity: 0; cursor: pointer; height: 100% }
+#media { list-style: none; padding: 0 0 4px; overflow: auto; scrollbar-width: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr)); gap: 10px 14px; align-content: start; align-items: start; flex: 1 }
+#media li { position: relative; cursor: grab; border-radius: var(--r) } #media img { display: block; width: 100%; height: 112px; object-fit: cover; border-radius: var(--r); background: var(--well); pointer-events: none } #media canvas { display: block; width: 100%; height: 64px; border-radius: var(--r); background: var(--well); pointer-events: none }
+#media li::after { content: ''; position: absolute; inset: 0 0 auto; height: 112px; border-radius: var(--r); box-shadow: var(--glass); pointer-events: none } #media li:has(canvas)::after { height: 64px; box-shadow: var(--in) }
+
+body.dropping::after { content: ''; position: fixed; inset: 6px; border: 2px dashed var(--ink); border-radius: var(--R); pointer-events: none }
+
+#controls { grid-area: controls; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 9px 0 }
+#play { width: 36px; height: 36px; flex: none; padding: 0; border-radius: 50% }
+#controls #play svg { width: 21px; height: 21px; stroke: var(--ink) } #play path { transform-box: view-box; transform-origin: center; transition: opacity .18s, transform .3s var(--glide) } #play .go { translate: 1px 0 } #play .stop, #play.on .go { opacity: 0; transform: scale(.4) rotate(-45deg) } #play.on .stop { opacity: 1; transform: none }
+/* 지금 위치를 시간, 프레임, 마디로 보여 주고, 누르면 눈금도 그 단위가 된다 */
+#units { position: relative; flex: none; display: flex; gap: 2px; padding: 3px; border-radius: 99px; background: #d9dade; box-shadow: var(--in); font-variant-numeric: tabular-nums; touch-action: pan-y; user-select: none; -webkit-user-select: none }
+#unitknob { position: absolute; top: 3px; height: 32px; border-radius: 99px; background: var(--face); box-shadow: var(--up); transition: left .38s var(--glide), width .38s var(--glide) } .sliding #unitknob { transition: none }
+#units button { position: relative; height: 32px; padding: 0 14px; font-size: 15px; color: var(--dim); transition: color .25s } #units button, #units button:active { background: none; box-shadow: none; transform: none } #units button:hover { color: var(--ink) } #units button[aria-pressed=true] { color: var(--press) }
+#units b, #units #frame-no { font-weight: 600; transition: color .25s } #units [aria-pressed=true] :is(#frames b, #bar b, #frame-no) { color: var(--head) } #units button:not([aria-pressed=true]) :is(#frame-no, #total) { color: inherit } #frames { min-width: 5.2em } #bar { min-width: 4.6em }
+#clock { font-size: 20px; line-height: 1; letter-spacing: -.02em } #clock b { font-weight: 600 } #clock i { font-style: normal } #total { font-size: 20px; line-height: 1; letter-spacing: -.02em; font-weight: 400; font-variant-numeric: tabular-nums; color: #85878e; white-space: nowrap; margin-left: 7px }
+#inspector { flex: 1; min-width: 0; height: 36px; display: flex; justify-content: flex-end; align-items: center; gap: 12px; white-space: nowrap; padding: 0 6px; overflow: hidden }
+#inspector button { flex: none; height: 32px; padding: 0 14px 1px; font-size: 15px }
+.slide { appearance: none; -webkit-appearance: none; flex: none; width: 92px; height: 28px; background: none; cursor: pointer }
+.slide::-webkit-slider-runnable-track { height: 5px; border-radius: 2px; background: linear-gradient(#6d6f77,#6d6f77) 0/var(--v, 0%) 100% no-repeat, #cbccd1; box-shadow: var(--in) }
+.slide::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 20px; margin-top: -7.5px; border-radius: 5px; background: var(--face); box-shadow: var(--up) }
+.knob { display: flex; align-items: center; gap: 5px; flex: none } /* 아이콘: 가는 선이 한 군데 끊겨 있고, 뜻을 담은 부분만 주황 */ #controls button svg { width: 22px; height: 22px; fill: none; stroke: #4b4d54; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: stroke .2s } #controls .o { stroke: var(--head) }
+.bare { width: 28px; height: 28px; padding: 0; background: none; box-shadow: none } #controls .bare:hover svg { stroke: var(--ink) }
+#zoom::-webkit-slider-runnable-track { background: linear-gradient(#8b8d94,#8b8d94) center/2px 100% no-repeat, linear-gradient(90deg, transparent var(--a, 50%), #6d6f77 var(--a, 50%) var(--b, 50%), transparent var(--b, 50%)), #cbccd1 } /* 가운데 눈금 = 전체 보기 */
+#inspector :is(b, span) { display: block; position: relative; overflow: hidden; height: 24px; line-height: 24px; max-width: 15em } #inspector span { color: var(--dim); font-variant-numeric: tabular-nums } #inspector i { display: block; font-style: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis } #inspector i.gone { position: absolute; left: 0; top: 0 }
+/* 나올 때는 하나씩 천천히, 들어갈 때는 한꺼번에 조금 빠르게 */
+.slot { flex: none; min-width: 0; opacity: 0; transform: translateX(34px); transition: opacity .26s ease-in, transform .36s cubic-bezier(.5,0,.75,.3) } #inspector.show .slot { opacity: 1; transform: none; transition: opacity .55s ease-out, transform .75s var(--glide); transition-delay: calc(var(--n) * 75ms) }
+#mute path { transition: opacity .2s } #mute .x, #mute[data-level=low] .w2, #mute[data-level=off] :is(.w1, .w2) { opacity: 0 } #mute[data-level=off] .x { opacity: 1 }
+
+#timeline { position: relative; margin: 0 var(--edge) var(--edge); padding: 10px 12px 12px; height: min(max(460px, var(--deck)), calc(100vh - 146px - var(--w) / var(--ratio, 1))); border-radius: var(--R); background: var(--well); box-shadow: var(--in); user-select: none; -webkit-user-select: none }
+#timeline { display: grid; grid-template-columns: 46px minmax(0,1fr); grid-template-rows: minmax(0,1fr); column-gap: 8px } body.big { --deck: 62vh } #grow path { transition: transform .3s var(--glide) } body.big #grow .up { transform: translateY(14.300px) scaleY(-1) } body.big #grow .down { transform: translateY(33.700px) scaleY(-1) }
+#side { min-height: 0; display: flex; flex-direction: column } #lanes { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; overflow: hidden } #side button { padding: 0; background: none; box-shadow: none; border-radius: 8px } #addlane { flex: none; height: 34px; width: 26px; margin-left: 20px } #lanes .track { display: flex; opacity: 1 } #lanes .track.bare { display: none } #lanes button { height: auto; min-height: 0; width: 26px; margin-left: auto } #lanes .cut { width: 20px; margin: 0; opacity: 0; transition: opacity .2s } #lanes .hot .cut, #lanes .cut:focus-visible { opacity: 1 } .yield { transition: transform .28s var(--glide) } .lift { z-index: 7; cursor: grabbing } #rows .lift { filter: brightness(1.05) drop-shadow(0 6px 10px #00000040) }
+#side svg { width: 20px; height: 20px; fill: none; stroke: #55575e; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round } #side .o { stroke: var(--head) } #side path { transition: opacity .2s } #side .x, #lanes .off .o { opacity: 0 } #lanes .off .x { opacity: 1 } #lanes .off .line { opacity: .55 } #side button:hover svg { stroke: var(--ink) }
+#scroll { min-width: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; height: 100% } #canvas { position: relative; min-height: 100%; min-width: 100%; display: flex; flex-direction: column } .more :is(#scroll, #lanes) { mask-image: linear-gradient(#000 calc(100% - 26px), #0003) } #rows { flex: 1 0 auto; display: flex; flex-direction: column; gap: 4px } #ruler { flex: none; display: block; position: sticky; left: 0; top: 0; z-index: 6; background: var(--well); cursor: pointer }
+.track { position: relative; flex: none } .track.bare { display: none } .track:empty { background: #cacbd1; border-radius: 8px } .video { flex: 3 0 50px; max-height: 260px } .text { height: 24px } .audio { flex: 1 0 44px; max-height: 100px } .track.off { opacity: .35 }
+.item { position: absolute; top: 0; bottom: 0; overflow: hidden; border-radius: 8px; background: #b9bbc1 center/cover; background-clip: padding-box; border-right: 3px solid transparent; cursor: grab; touch-action: none } .video .item:not(.wait) { box-shadow: inset 0 9px 10px -8px #00000073, inset 0 0 0 .5px #00000040 } .text .item { background-color: #e6e7e9 }
+.audio .item { cursor: default; background: none; border-radius: 0 } .text .item { border-radius: 6px }
+.item b, #media span, #media em { position: absolute; left: 5px; top: 5px; max-width: calc(100% - 10px); padding: 0 7px; height: 20px; line-height: 20px; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 5px; z-index: 1 }
+/* 이름표는 타임라인과 소스 목록이 같은 모양이다. 어떤 그림 위에서도 읽히게 화면과 같은 밝은 회색 바탕에 검은 글자 */
+.video .item:not(.wait) b, .audio .item b, #media :is(span, em) { color: var(--ink); background: #ececeef2; box-shadow: 0 0 0 .5px #0000001f, 0 1px 3px #0000003d, inset 0 1px 0 #fff } .text .item b { left: 0; top: 50%; transform: translateY(-50%); max-width: 100% } .audio .item b { left: 0; top: 0 }
+.video .item.sel, .text .item.sel { box-shadow: inset 0 0 0 3px var(--head); z-index: 2 } .item.drag { z-index: 5; cursor: grabbing; transform: scale(1.03, 1.05); filter: brightness(1.04); opacity: .92 } .video .item.swap { box-shadow: inset 0 0 0 3px #fff; z-index: 3 }
+.item.wait { background: none; border: 1.5px dashed #85878d }
+.item.changed::after { content: ''; position: absolute; inset: 0; background: #fff; pointer-events: none; animation: changed 4s forwards } @keyframes changed { 0% { opacity: .9 } 25%, 60% { opacity: .45 } 100% { opacity: 0 } }
+.edge { position: absolute; top: 0; bottom: 0; right: 0; width: 8px; cursor: ew-resize; touch-action: none } .edge:hover { background: #fffc }
+.audio canvas { position: sticky; left: 0; display: block; height: 100% }
+#head { position: absolute; top: 27px; bottom: 12px; width: 2px; margin-left: -1px; background: var(--head); pointer-events: none; z-index: 6 }
+#head::before { content: ''; position: absolute; left: -5px; top: 0; width: 12px; height: 11px; background: var(--head); clip-path: polygon(0 0,100% 0,100% 45%,58% 100%,42% 100%,0 45%) }
+
+/* 창 */
+dialog { margin: auto; background: linear-gradient(165deg,#f1f2f4,#dcdde0); color: var(--ink); border: 0; border-radius: 19px; padding: 28px; box-shadow: 0 30px 80px #2a2b3059, inset 0 1px 0 #fff } dialog::backdrop { background: #b9bbc199; backdrop-filter: blur(6px) }
+dialog h2 { font-size: 20px; margin-bottom: 20px } dialog .row { display: flex; gap: 12px; justify-content: flex-end; align-items: center; margin-top: 24px; flex-wrap: wrap } dialog fieldset { border: 0; padding: 0; margin: 18px 0 } dialog label, legend, #placerow { color: var(--dim) }
+#ask form { width: min(440px, 84vw) } #ask input:not([type=radio]), #ask select { appearance: none; -webkit-appearance: none; display: block; width: 100%; margin-top: 5px; background: var(--well); border: 0; border-radius: var(--r); box-shadow: var(--in); padding: 11px 14px; font-size: 15px; color: var(--ink); outline-offset: 1px }
+#ask input::-webkit-inner-spin-button { appearance: none; -webkit-appearance: none } #ask select:disabled { opacity: .5 }
+#ask select { cursor: pointer; padding-right: 32px; background: var(--well) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234b4d54' stroke-width='2.600' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8.500L12 16.500L20 8.500'/%3E%3C/svg%3E") right 14px center/11px no-repeat }
+#ratios { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-top: 8px } #ratios label { position: relative; display: grid; justify-items: center; gap: 5px; padding: 11px 0 8px; font-size: 12.5px; border-radius: var(--r); background: var(--face); box-shadow: var(--up); font-variant-numeric: tabular-nums }
+#ratios input { position: absolute; inset: 0; opacity: 0; cursor: pointer } #ratios .shape { height: 28px; display: grid; place-items: center } #ratios i { border: 1.5px solid #85878d; border-radius: 2px }
+#ratios label:has(:checked) { background: var(--well); box-shadow: var(--down); color: var(--ink); font-weight: 600 } #ratios :checked + .shape i { background: var(--head); border-color: var(--head) } #ratios label:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px }
+#ask .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px } #ask .wide { grid-column: 1 / -1 } #size { margin-top: 16px; font-weight: 600; font-variant-numeric: tabular-nums }
+#placerow { margin-top: 16px } #placerow div { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 5px } #place { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap } #pickplace { flex: none }
+#out { width: min(500px, 90vw) } #out [hidden] { display: none } #outnum { font: 300 26px Outfit; color: var(--dim); font-variant-numeric: tabular-nums; line-height: 1 } #outnum b { font-size: 68px; font-weight: 600; letter-spacing: -.03em; color: var(--ink); margin-right: 3px }
+#outbar { height: 16px; padding: 3px; border-radius: 99px; background: var(--well); box-shadow: var(--in); margin: 18px 0 12px } #outbar i { display: block; height: 100%; min-width: 10px; border-radius: 99px; background: var(--hot); box-shadow: 0 1px 2px #7a260047, inset 0 1px 0 #ffffff73 } #outstep { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums } #outstep span:last-child { color: var(--dim) }
+#outpic { display: block; position: relative; width: auto; max-width: 100%; height: auto; max-height: 46vh; margin: 0 auto; padding: 0; border-radius: var(--R); overflow: hidden; background: #3a3b3f; box-shadow: var(--glass) } #outpic video { display: block; width: 100%; height: 100%; object-fit: cover }
+#outspec { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 16px; color: var(--dim); font-variant-numeric: tabular-nums } #outnote { white-space: pre-line; overflow-wrap: anywhere; margin-top: 8px; color: var(--dim) } #outnote:empty { display: none }
+#render { font-variant-numeric: tabular-nums } #lookbox img, #lookbox video { display: block; max-width: 80vw; max-height: 70vh; border-radius: 6px } #look { padding: 18px } #look .row { margin-top: 14px } #lookname { margin-right: auto; color: var(--dim); overflow-wrap: anywhere }
+
+/* 첫 화면 */
+body:not(.home) > #home, body.home > :is(header, main, #controls, #timeline) { display: none }
+body.home { grid-template-rows: minmax(0,1fr) }
+#home { display: flex; flex-direction: column; align-items: center; overflow: auto; padding: 32px 24px } #home::before, #home::after { content: ''; flex: 1 }
+#logo { width: min(440px, 70vw); flex: none; filter: drop-shadow(-1.5px -2px 1px #fff) drop-shadow(3px 6px 5px #888a91) }
+#home .row { display: grid; grid-template-columns: 172px 172px; gap: 18px; margin: 48px 0 60px; flex: none } #home .row button { height: 54px; font-size: 18px; box-shadow: var(--up-big) } #home .row button:active { box-shadow: var(--down) }
+#projects { list-style: none; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 24px; width: min(900px, 100%); flex: none } #projects:empty { display: none }
+#projects li { width: 256px } #projects button { width: 100%; height: auto; justify-content: stretch; display: grid; grid-template-columns: 1fr auto; gap: 9px 10px; align-items: baseline; padding: 0; background: none; box-shadow: none; text-align: left; border-radius: var(--R) }
+#projects .pic { grid-column: 1 / -1; height: 148px; border-radius: var(--R); background: #3a3b3f center/cover; box-shadow: var(--glass) } #projects button:hover .pic { outline: 2px solid var(--head); outline-offset: 3px }
+#projects b { overflow: hidden; text-overflow: ellipsis; padding-left: 4px } #projects time { font-size: 12.5px; font-weight: 400; color: var(--dim); padding-right: 4px }
+#homesay { min-height: 1.5em; margin-top: 20px; flex: none; color: var(--dim) }
+/* AI 연결. 동그라미는 연결되면 주황으로 켜진다 */
+#home { position: relative } #brand { position: relative; flex: none } /* 로고 오른쪽 위의 반짝이 세 개(AI 연결): 연결 전에는 점선이고, 연결되면 하나씩 선이 이어지며 주황으로 채워진다 */
+#ai, #ai:active { background: none; box-shadow: none } #ai { position: absolute; left: 98.1%; top: 20.5%; margin: -30px; width: 60px; height: 60px; padding: 0; border-radius: 50% } #ai svg { width: 60px; height: 60px; overflow: visible }
+#ai path { fill: #ff4d0000; stroke: #8b8d94; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 2.8 3.2; stroke-dashoffset: 1.4; transition: stroke .4s, stroke-dasharray .7s cubic-bezier(.45,0,.15,1), fill .5s } /* 점선은 꼭지마다 한가운데에 놓인다 */ #ai g { transform-box: fill-box; transform-origin: center } #ai g:nth-of-type(2) { --d: .22s } #ai g:nth-of-type(3) { --d: .4s } #ai:hover path { stroke: var(--head) } #ai svg { transition: transform .35s var(--glide) } #ai:hover svg { transform: scale(1.1) }
+/* 연결 전: 점선은 가만히 있고 색만 하나씩 주황으로 물들었다 돌아온다. 점선이 기어가게 하지 않는다 */ #ai:not(.on, :hover) path { animation: invite 4.5s calc(1.2s + var(--d, 0s) * 1.5) ease-in-out infinite } @keyframes invite { 0%, 50%, 100% { stroke: #8b8d94 } 22% { stroke: var(--head) } }
+#ai.on path { stroke: var(--head); stroke-dasharray: 6 0; fill: #ff4d00; transition-delay: var(--d, 0s), var(--d, 0s), calc(var(--d, 0s) + .45s) } /* 연결된 동안: 단색 주황 그대로, 밝기와 크기만 셋이 차례로 숨 쉬듯 바뀐다 */ #ai.on g { animation: twinkle 4s calc(1.4s + var(--d, 0s) * 1.6) ease-in-out infinite } #ai.on path { animation: warm 4s calc(1.4s + var(--d, 0s) * 1.6) ease-in-out infinite } @keyframes twinkle { 0%, 60%, 100% { transform: none } 30% { transform: scale(.84) } } @keyframes warm { 0%, 60%, 100% { fill: #ff4d00; stroke: #ff4d00 } 30% { fill: #ff8550; stroke: #ff8550 } }
+#linklist i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #b4b6bc; box-shadow: inset 0 1px 1px #0003; transition: background-color .3s } #linklist .on i { background: var(--head); box-shadow: 0 0 6px #ff4d0066 }
+#link { width: min(440px, 90vw) } #link h2 { margin-bottom: 8px } #link p { color: var(--dim) } #linksay { min-height: 1.5em; margin-top: 14px; overflow-wrap: anywhere }
+#linklist { list-style: none; padding: 0; margin-top: 18px; display: grid; gap: 8px } #linklist li { display: flex; align-items: center; gap: 10px; height: 54px; padding: 0 9px 0 16px; border-radius: 13px; background: var(--well); box-shadow: var(--in) } #linklist b { font-weight: 600; margin-right: auto } #linklist span { color: var(--dim); padding-right: 8px } #linklist button { height: 36px; font-size: 15px; padding: 0 15px 1px } #linklist button:disabled { opacity: .6 }
+@media (max-width: 1100px) { .slot:nth-child(2), #total { display: none } }
+@media (max-width: 720px) { .slot:nth-child(1), #zoom, #volume { display: none } :root { --side: 150px; --edge: 16px } #media img, #media li::after { height: 80px } }
+
+/* ---- 움직임 ---- */
+button, .upload, #ratios label { transition: transform .32s var(--pop), box-shadow .22s, filter .2s, background-color .2s }
+button:active, .upload:active, #ratios label:active { transform: scale(.965); transition-duration: .08s } #play:active { transform: scale(.9) } #projects button:active { transform: scale(.985) }
+#projects .pic { transition: transform .45s var(--glide), outline-color .2s; outline: 2px solid transparent; outline-offset: 3px } #projects button:hover .pic { transform: translateY(-4px) }
+#media li { transition: transform .35s var(--glide) } #media li:hover { transform: translateX(-3px) } #media li:active { transform: scale(.97) }
+#ratios i, #ratios label { transition: background-color .2s, border-color .2s, transform .32s var(--pop), box-shadow .22s } #ratios :checked + .shape i { transform: scale(1.12) }
+.slide::-webkit-slider-thumb { transition: transform .25s var(--pop) } .slide:active::-webkit-slider-thumb { transform: scale(1.18) }
+.item { transition: transform .28s var(--pop), filter .2s, opacity .2s, box-shadow .18s } .item.swap { transform: scale(.94) } .item.gone { pointer-events: none }
+#head.glide { transition: left .26s var(--glide) } 
+.item.wait::before { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, #ffffffb3 50%, transparent 70%) 0 0/250% 100%; animation: making 2.2s linear infinite } @keyframes making { from { background-position: 125% 0 } to { background-position: -125% 0 } }
+#work:not(:empty)::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 8px; border-radius: 50%; background: var(--head); vertical-align: 1px; animation: pulse 1.4s ease-in-out infinite } @keyframes pulse { 50% { opacity: .3; transform: scale(.75) } }
+#render { position: relative; overflow: hidden; isolation: isolate } #render::before { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--p, 0%); background: #b8380047; transition: width .7s linear; z-index: -1 }
+#outbar i { transition: width .7s linear }
+.reshape #stage, .reshape #timeline, .reshape #acts, .reshape .upload { transition: width .5s var(--glide), height .5s var(--glide) }
+dialog { opacity: 0; transform: translateY(14px) scale(.965); transition: opacity .18s, transform .34s var(--glide), display .34s allow-discrete, overlay .34s allow-discrete } dialog[open] { opacity: 1; transform: none } @starting-style { dialog[open] { opacity: 0; transform: translateY(14px) scale(.965) } }
+dialog::backdrop { opacity: 0; transition: opacity .28s, display .34s allow-discrete, overlay .34s allow-discrete } dialog[open]::backdrop { opacity: 1 } @starting-style { dialog[open]::backdrop { opacity: 0 } }
+/* 첫 화면 ↔ 작업 화면: 그림은 미리보기로, 로고는 제자리로 이어진다 */
+#logo, #gohome { view-transition-name: logo } #stage { view-transition-name: screen } #timeline { view-transition-name: timeline } #bin { view-transition-name: sources } #home .row { view-transition-name: start }
+::view-transition-group(*) { animation-duration: .52s; animation-timing-function: cubic-bezier(.22,1,.36,1) } ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .28s }
+::view-transition-old(screen), ::view-transition-new(screen) { height: 100%; width: 100%; object-fit: cover; overflow: clip } ::view-transition-old(logo), ::view-transition-new(logo) { height: 100%; width: 100%; object-fit: contain }
+::view-transition-new(timeline):only-child { animation: up .5s var(--glide) both } ::view-transition-old(timeline):only-child { animation: up .22s ease-in reverse both } @keyframes up { from { opacity: 0; transform: translateY(46px) } }
+::view-transition-new(sources):only-child { animation: side .5s .05s var(--glide) both } ::view-transition-old(sources):only-child { animation: side .22s ease-in reverse both } @keyframes side { from { opacity: 0; transform: translateX(36px) } }
+/* 처음 켤 때 한 번: 플레이헤드가 글자를 훑고 제자리로 온다 */
+.intro .needle { animation: scrub 1.25s cubic-bezier(.6,0,.2,1) both } @keyframes scrub { 0% { transform: translateX(-104px) } 52% { transform: translateX(208px) } 100% { transform: none } }
+.intro .ltr { animation: letter .5s var(--glide) both } .intro .ltr:nth-of-type(1) { animation-delay: .12s } .intro .ltr:nth-of-type(2) { animation-delay: .3s } .intro .ltr:nth-of-type(3) { animation-delay: .46s } @keyframes letter { from { opacity: 0; transform: translateY(9px) } }
+.intro #home .row, .intro #projects { animation: letter .6s .72s var(--glide) both } .intro #projects { animation-delay: .82s } .intro #ai { animation: letter .5s 1.05s var(--glide) backwards }
+#media em { left: auto; right: 5px; top: auto; bottom: 5px; font-style: normal; font-variant-numeric: tabular-nums }
+/* 자석 표시: 붙은 경계에 가는 선, 붙는 순간 빛 */
+#guide { position: absolute; top: 30px; bottom: 12px; width: 1.5px; margin-left: -.75px; background: var(--head); opacity: 0; transition: opacity .4s; pointer-events: none; z-index: 5; box-shadow: 0 0 10px 2px rgb(255 77 0 / calc(var(--glow) * .75)) } #guide.on { opacity: 1; transition-duration: .06s }
+#head { box-shadow: 0 0 10px 2px rgb(255 77 0 / calc(var(--glow) * .75)) }
+/* 가운데에 붙을 때: 손잡이가 스르륵 빨려 들어가고, 손잡이가 주황으로 물들었다가 천천히 사라진다. 튕기거나 찌그러지지 않는다 */
+@property --dx { syntax: '<length>'; inherits: true; initial-value: 0px } @property --glow { syntax: '<number>'; inherits: true; initial-value: 0 }
+#zoom::-webkit-slider-thumb { transition: none; transform: translateX(var(--dx)); background: linear-gradient(rgb(255 88 16 / calc(var(--glow) * .92)) 0 0), var(--face); box-shadow: var(--up), 0 0 13px 2px rgb(255 77 0 / calc(var(--glow) * .55)) } #zoom:active::-webkit-slider-thumb { transform: translateX(var(--dx)) scale(1.06) }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after, ::backdrop { animation: none !important; transition: none !important } }

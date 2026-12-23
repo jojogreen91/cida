@@ -1,0 +1,880 @@
+[
+ {
+  "family": "Abril Fatface",
+  "lang": "en",
+  "ko": "아브릴 팻페이스",
+  "kind": "장식",
+  "weights": [
+   400
+  ],
+  "license": "fonts/abrilfatface/OFL.txt"
+ },
+ {
+  "family": "Anton",
+  "lang": "en",
+  "ko": "안톤",
+  "kind": "장식",
+  "weights": [
+   400
+  ],
+  "license": "fonts/anton/OFL.txt"
+ },
+ {
+  "family": "Archivo Black",
+  "lang": "en",
+  "ko": "아르키보 블랙",
+  "kind": "고딕",
+  "weights": [
+   400
+  ],
+  "license": "fonts/archivoblack/OFL.txt"
+ },
+ {
+  "family": "Asta Sans",
+  "lang": "ko",
+  "ko": "아스타 산스",
+  "kind": "고딕",
+  "weights": [
+   300,
+   400,
+   500,
+   600,
+   700,
+   800
+  ],
+  "license": "fonts/astasans/OFL.txt"
+ },
+ {
+  "family": "Bagel Fat One",
+  "lang": "ko",
+  "ko": "베이글팻",
+  "kind": "장식",
+  "weights": [
+   400
+  ],
+  "license": "fonts/bagelfatone/OFL.txt"
+ },
+ {
+  "family": "Bangers",
+  "lang": "en",
+  "ko": "뱅어스",
+  "kind": "장식",
+  "weights": [
+   400
+  ],
+  "license": "fonts/bangers/OFL.txt"
+ },
+ {
+  "family": "Bebas Neue",
+  "lang": "en",
+  "ko": "베바스 노이에",
+  "kind": "장식",
+  "weights": [
+   400
+  ],
+  "license": "fonts/bebasneue/OFL.txt"
+ },
+ {
+  "family": "Black And White Picture",
+  "lang": "ko",
+  "ko": "흑백사진",
+  "kind": "장식",
+  "weights": [
+   400
+  ],
+  "license": "fonts/blackandwhitepicture/OFL.txt"
+ },
+ {
+  "family": "Black Han Sans",
+  "lang": "ko",
+  "ko": "검은고딕",
+  "kind": "고딕",
+  "weights": [
+   400
+  ],
+  "license": "fonts/blackhansans/OFL.txt"
+ },
+ {
+  "family": "Caveat",
+  "lang": "en",
+  "ko": "카비앗",
+  "kind": "손글씨",
+  "weights": [
+   400,
+   500,
+   600,
+   700
+  ],
+  "license": "fonts/caveat/OFL.txt"
+ },
+ {
+  "family": "Cormorant Garamond",
+  "lang": "en",
+  "ko": "코모란트 가라몬드",
+  "kind": "명조",
+  "weights": [
+   300,
+   400,
+   500,
+   600,
+   700
+  ],
+  "license": "fonts/cormorantgaramond/OFL.txt"
+ },
+ {
+  "family": "Cute Font",
+  "lang": "ko",
+  "ko": "귀여운 폰트",
+  "kind": "장식",
+  "weights": [
+   400
+  ],
+  "license": "fonts/cutefont/OFL.txt"
+ },
+ {
+  "family": "Dancing Script",
+  "lang": "en",
+  "ko": "댄싱 스크립트",
+  "kind": "손글씨",
+  "weights": [
+   400,
+   500,
+   600,
+   700
+  ],
+  "license": "fonts/dancingscript/OFL.txt"
+ },
+ {
+  "family": "Diphylleia",
+  "lang": "ko",
+  "ko": "산하엽",
+  "kind": "명조",
+  "weights": [
+   400
+  ],
+  "license": "fonts/diphylleia/OFL.txt"
+ },
+ {
+  "family": "DM Sans",
+  "lang": "en",
+  "ko": "디엠 산스",
+  "kind": "고딕",
+  "weights": [
+   100,
+   200,
+   300,
+   400,
+   500,
+   600,
+   700,
+   800,
+   900,
+   1000
+  ],
+  "license": "fonts/dmsans/OFL.txt"
+ },
+ {
+  "family": "DM Serif Display",
+  "lang": "en",
+  "ko": "디엠 세리프",
+  "kind": "명조",
+  "weights": [
+   400
+  ],
+  "license": "fonts/dmserifdisplay/OFL.txt"
+ },
+ {
+  "family": "Do Hyeon",
+  "lang": "ko",
+  "ko": "도현",
+  "kind": "고딕",
+  "weights": [
+   400
+  ],
+  "license": "fonts/dohyeon/OFL.txt"
+ },
+ {
+  "family": "Dokdo",
+  "lang": "ko",
+  "ko": "독도",
+  "kind": "장식",
+  "weights": [
+   400
+  ],
+  "license": "fonts/dokdo/OFL.txt"
+ },
+ {
+  "family": "Dongle",
+  "lang": "ko",
+  "ko": "동글",
+  "kind": "고딕",
+  "weights": [
+   300,
+   400,
+   700
+  ],
+  "license": "fonts/dongle/OFL.txt"
+ },
+ {
+  "family": "East Sea Dokdo",
+  "lang": "ko",
+  "ko": "대한민국독도",
+  "kind": "손글씨",
+  "weights": [
+   400
+  ],
+  "license": "fonts/eastseadokdo/OFL.txt"
+ },
+ {
+  "family": "EB Garamond",
+  "lang": "en",
+  "ko": "이비 가라몬드",
+  "kind": "명조",
+  "weights": [
+   400,
+   500,
+   600,
+   700,
+   800
+  ],
+  "license": "fonts/ebgaramond/OFL.txt"
+ },
+ {
+  "family": "Gaegu",
+  "lang": "ko",
+  "ko": "개구",
+  "kind": "손글씨",
+  "weights": [
+   300,
+   400,
+   700
+  ],
+  "license": "fonts/gaegu/OFL.txt"
+ },
+ {
+  "family": "Gamja Flower",
+  "lang": "ko",
+  "ko": "감자꽃마을",
+  "kind": "손글씨",
+  "weights": [
+   400
+  ],
+  "license": "fonts/gamjaflower/OFL.txt"
+ },
+ {
+  "family": "Gasoek One",
+  "lang": "ko",
+  "ko": "가석",
+  "kind": "고딕",
+  "weights": [
+   400
+  ],
+  "license": "fonts/gasoekone/OFL.txt"
+ },
+ {
+  "family": "Gothic A1",
+  "lang": "ko",
+  "ko": "고딕 A1",
+  "kind": "고딕",
+  "weights": [
+   100,
+   200,
+   300,
+   400,
+   500,
+   600,
+   700,
+   800,
+   900
+  ],
+  "license": "fonts/gothica1/OFL.txt"
+ },
+ {
+  "family": "Gowun Batang",
+  "lang": "ko",
+  "ko": "고운바탕",
+  "kind": "명조",
+  "weights": [
+   400,
+   700
+  ],
+  "license": "fonts/gowunbatang/OFL.txt"
+ },
+ {
+  "family": "Gowun Dodum",
+  "lang": "ko",
+  "ko": "고운돋움",
+  "kind": "고딕",
+  "weights": [
+   400
+  ],
+  "license": "fonts/gowundodum/OFL.txt"
+ },
+ {
+  "family": "Grandiflora One",
+  "lang": "ko",
+  "ko": "그란디플로라",
+  "kind": "명조",
+  "weights": [
+   400
+  ],
+  "license": "fonts/grandifloraone/OFL.txt"
+ },
+ {
+  "family": "Gugi",
+  "lang": "ko",
+  "ko": "구기",
+  "kind": "장식",
+  "weights": [
+   400
+  ],
+  "license": "fonts/gugi/OFL.txt"
+ },
+ {
+  "family": "Hahmlet",
+  "lang": "ko",
+  "ko": "함렛",
+  "kind": "명조",
+  "weights": [
+   100,
+   200,
+   300,
+   400,
+   500,
+   600,
+   700,
+   800,
+   900
+  ],
+  "license": "fonts/hahmlet/OFL.txt"
+ },
+ {
+  "family": "Hi Melody",
+  "lang": "ko",
+  "ko": "하이멜로디",
+  "kind": "손글씨",
+  "weights": [
+   400
+  ],
+  "license": "fonts/himelody/OFL.txt"
+ },
+ {
+  "family": "IBM Plex Sans KR",
+  "lang": "ko",
+  "ko": "아이비엠 플렉스 산스",
+  "kind": "고딕",
+  "weights": [
+   100,
+   200,
+   300,
+   400,
+   500,
+   600,
+   700
+  ],
+  "license": "fonts/ibmplexsanskr/OFL.txt"
+ },
+ {
+  "family": "Inter",
+  "lang": "en",
+  "ko": "인터",
+  "kind": "고딕",
+  "weights": [
+   100,
+   200,
+   300,
+   400,
+   500,
+   600,
+   700,
+   800,
+   900
+  ],
+  "license": "fonts/inter/OFL.txt"
+ },
+ {
+  "family": "Jua",
+  "lang": "ko",
+  "ko": "주아",
+  "kind": "고딕",
+  "weights": [
+   400
+  ],
+  "license": "fonts/jua/OFL.txt"
+ },
+ {
+  "family": "Kirang Haerang",
+  "lang": "ko",
+  "ko": "기랑해랑",
+  "kind": "장식",
+  "weights": [
+   400
+  ],
+  "license": "fonts/kiranghaerang/OFL.txt"
+ },
+ {
+  "family": "Lato",
+  "lang": "en",
+  "ko": "라토",
+  "kind": "고딕",
+  "weights": [
+   100,
+   200,
+   300,
+   400,
+   500,
+   600,
+   700,
+   800,
+   900
+  ],
+  "license": "fonts/lato/OFL.txt"
+ },
+ {
+  "family": "Lobster",
+  "lang": "en",
+  "ko": "로브스터",
+  "kind": "장식",
+  "weights": [
+   400
+  ],
+  "license": "fonts/lobster/OFL.txt"
+ },
+ {
+  "family": "Lora",
+  "lang": "en",
+  "ko": "로라",
+  "kind": "명조",
+  "weights": [
+   400,
+   500,
+   600,
+   700
+  ],
+  "license": "fonts/lora/OFL.txt"
+ },
+ {
+  "family": "Manrope",
+  "lang": "en",
+  "ko": "맨로프",
+  "kind": "고딕",
+  "weights": [
+   200,
+   300,
+   400,
+   500,
+   600,
+   700,
+   800
+  ],
+  "license": "fonts/manrope/OFL.txt"
+ },
+ {
+  "family": "Merriweather",
+  "lang": "en",
+  "ko": "메리웨더",
+  "kind": "명조",
+  "weights": [
+   300,
+   400,
+   500,
+   600,
+   700,
+   800,
+   900
+  ],
+  "license": "fonts/merriweather/OFL.txt"
+ },
+ {
+  "family": "Moirai One",
+  "lang": "ko",
+  "ko": "모이라이",
+  "kind": "장식",
+  "weights": [
+   400
+  ],
+  "license": "fonts/moiraione/OFL.txt"
+ },
+ {
+  "family": "Montserrat",
+  "lang": "en",
+  "ko": "몬세라트",
+  "kind": "고딕",
+  "weights": [
+   100,
+   200,
+   300,
+   400,
+   500,
+   600,
+   700,
+   800,
+   900
+  ],
+  "license": "fonts/montserrat/OFL.txt"
+ },
+ {
+  "family": "Nanum Brush Script",
+  "lang": "ko",
+  "ko": "나눔손글씨 붓",
+  "kind": "손글씨",
+  "weights": [
+   400
+  ],
+  "license": "fonts/nanumbrushscript/OFL.txt"
+ },
+ {
+  "family": "Nanum Gothic",
+  "lang": "ko",
+  "ko": "나눔고딕",
+  "kind": "고딕",
+  "weights": [
+   400,
+   700,
+   800
+  ],
+  "license": "fonts/nanumgothic/OFL.txt"
+ },
+ {
+  "family": "Nanum Gothic Coding",
+  "lang": "ko",
+  "ko": "나눔고딕코딩",
+  "kind": "고정폭",
+  "weights": [
+   400,
+   700
+  ],
+  "license": "fonts/nanumgothiccoding/OFL.txt"
+ },
+ {
+  "family": "Nanum Myeongjo",
+  "lang": "ko",
+  "ko": "나눔명조",
+  "kind": "명조",
+  "weights": [
+   400,
+   700,
+   800
+  ],
+  "license": "fonts/nanummyeongjo/OFL.txt"
+ },
+ {
+  "family": "Nanum Pen Script",
+  "lang": "ko",
+  "ko": "나눔손글씨 펜",
+  "kind": "손글씨",
+  "weights": [
+   400
+  ],
+  "license": "fonts/nanumpenscript/OFL.txt"
+ },
+ {
+  "family": "Noto Sans KR",
+  "lang": "ko",
+  "ko": "본고딕",
+  "kind": "고딕",
+  "weights": [
+   100,
+   200,
+   300,
+   400,
+   500,
+   600,
+   700,
+   800,
+   900
+  ],
+  "license": "fonts/notosanskr/OFL.txt"
+ },
+ {
+  "family": "Noto Serif KR",
+  "lang": "ko",
+  "ko": "본명조",
+  "kind": "명조",
+  "weights": [
+   200,
+   300,
+   400,
+   500,
+   600,
+   700,
+   800,
+   900
+  ],
+  "license": "fonts/notoserifkr/OFL.txt"
+ },
+ {
+  "family": "Open Sans",
+  "lang": "en",
+  "ko": "오픈 산스",
+  "kind": "고딕",
+  "weights": [
+   300,
+   400,
+   500,
+   600,
+   700,
+   800
+  ],
+  "license": "fonts/opensans/OFL.txt"
+ },
+ {
+  "family": "Orbit",
+  "lang": "ko",
+  "ko": "오빗",
+  "kind": "고딕",
+  "weights": [
+   400
+  ],
+  "license": "fonts/orbit/OFL.txt"
+ },
+ {
+  "family": "Oswald",
+  "lang": "en",
+  "ko": "오스왈드",
+  "kind": "고딕",
+  "weights": [
+   200,
+   300,
+   400,
+   500,
+   600,
+   700
+  ],
+  "license": "fonts/oswald/OFL.txt"
+ },
+ {
+  "family": "Outfit",
+  "lang": "en",
+  "ko": "아웃핏",
+  "kind": "고딕",
+  "weights": [
+   100,
+   200,
+   300,
+   400,
+   500,
+   600,
+   700,
+   800,
+   900
+  ],
+  "license": "fonts/outfit/OFL.txt"
+ },
+ {
+  "family": "Pacifico",
+  "lang": "en",
+  "ko": "퍼시피코",
+  "kind": "손글씨",
+  "weights": [
+   400
+  ],
+  "license": "fonts/pacifico/OFL.txt"
+ },
+ {
+  "family": "Permanent Marker",
+  "lang": "en",
+  "ko": "퍼머넌트 마커",
+  "kind": "손글씨",
+  "weights": [
+   400
+  ],
+  "license": "fonts/permanentmarker/LICENSE.txt"
+ },
+ {
+  "family": "Playfair Display",
+  "lang": "en",
+  "ko": "플레이페어",
+  "kind": "명조",
+  "weights": [
+   400,
+   500,
+   600,
+   700,
+   800,
+   900
+  ],
+  "license": "fonts/playfairdisplay/OFL.txt"
+ },
+ {
+  "family": "Poor Story",
+  "lang": "ko",
+  "ko": "서툰이야기",
+  "kind": "장식",
+  "weights": [
+   400
+  ],
+  "license": "fonts/poorstory/OFL.txt"
+ },
+ {
+  "family": "Poppins",
+  "lang": "en",
+  "ko": "포핀스",
+  "kind": "고딕",
+  "weights": [
+   100,
+   200,
+   300,
+   400,
+   500,
+   600,
+   700,
+   800,
+   900
+  ],
+  "license": "fonts/poppins/OFL.txt"
+ },
+ {
+  "family": "Pretendard",
+  "lang": "ko",
+  "ko": "프리텐다드",
+  "kind": "고딕",
+  "weights": [
+   400,
+   600,
+   700
+  ],
+  "license": "fonts/pretendard/LICENSE.txt"
+ },
+ {
+  "family": "Raleway",
+  "lang": "en",
+  "ko": "랄레웨이",
+  "kind": "고딕",
+  "weights": [
+   100,
+   200,
+   300,
+   400,
+   500,
+   600,
+   700,
+   800,
+   900
+  ],
+  "license": "fonts/raleway/OFL.txt"
+ },
+ {
+  "family": "Righteous",
+  "lang": "en",
+  "ko": "라이처스",
+  "kind": "장식",
+  "weights": [
+   400
+  ],
+  "license": "fonts/righteous/OFL.txt"
+ },
+ {
+  "family": "Roboto",
+  "lang": "en",
+  "ko": "로보토",
+  "kind": "고딕",
+  "weights": [
+   100,
+   200,
+   300,
+   400,
+   500,
+   600,
+   700,
+   800,
+   900
+  ],
+  "license": "fonts/roboto/OFL.txt"
+ },
+ {
+  "family": "Single Day",
+  "lang": "ko",
+  "ko": "싱글데이",
+  "kind": "장식",
+  "weights": [
+   400
+  ],
+  "license": "fonts/singleday/OFL.txt"
+ },
+ {
+  "family": "Song Myung",
+  "lang": "ko",
+  "ko": "송명",
+  "kind": "명조",
+  "weights": [
+   400
+  ],
+  "license": "fonts/songmyung/OFL.txt"
+ },
+ {
+  "family": "Space Grotesk",
+  "lang": "en",
+  "ko": "스페이스 그로테스크",
+  "kind": "고딕",
+  "weights": [
+   300,
+   400,
+   500,
+   600,
+   700
+  ],
+  "license": "fonts/spacegrotesk/OFL.txt"
+ },
+ {
+  "family": "Space Mono",
+  "lang": "en",
+  "ko": "스페이스 모노",
+  "kind": "고정폭",
+  "weights": [
+   400,
+   700
+  ],
+  "license": "fonts/spacemono/OFL.txt"
+ },
+ {
+  "family": "Stylish",
+  "lang": "ko",
+  "ko": "스타일리쉬",
+  "kind": "고딕",
+  "weights": [
+   400
+  ],
+  "license": "fonts/stylish/OFL.txt"
+ },
+ {
+  "family": "Sunflower",
+  "lang": "ko",
+  "ko": "해바라기",
+  "kind": "고딕",
+  "weights": [
+   300,
+   500,
+   700
+  ],
+  "license": "fonts/sunflower/OFL.txt"
+ },
+ {
+  "family": "Work Sans",
+  "lang": "en",
+  "ko": "워크 산스",
+  "kind": "고딕",
+  "weights": [
+   100,
+   200,
+   300,
+   400,
+   500,
+   600,
+   700,
+   800,
+   900
+  ],
+  "license": "fonts/worksans/OFL.txt"
+ },
+ {
+  "family": "Yeon Sung",
+  "lang": "ko",
+  "ko": "연성",
+  "kind": "장식",
+  "weights": [
+   400
+  ],
+  "license": "fonts/yeonsung/OFL.txt"
+ }
+]

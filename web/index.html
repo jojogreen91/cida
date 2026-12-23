@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CIDA</title>
+<link rel="icon" href="favicon.svg?5" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png?5" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?5">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="home intro">
+<section id="home">
+  <div id="brand"><svg id="logo" viewBox="4 2 318 146" role="img" aria-label="CIDA" fill="#eaebed"><path class="ltr" d="M97 28H58A52 52 0 0 0 58 132H97V99A19 19 0 0 1 97 61Z"/><path class="ltr" d="M122 28H156A52 52 0 0 1 156 132H122Z"/><path class="ltr" d="M212 132L266 28L320 132H285A19 19 0 0 0 247 132Z"/><g class="needle"><path fill="#ff4d00" d="M100.5 4H118.5Q122.5 4 122.5 8V16Q122.5 20 119.70 22.0L114.0 27.20V141.5A4.5 4.5 0 0 1 105.0 141.5V27.20L99.30 22.0Q96.5 20 96.5 16V8Q96.5 4 100.5 4Z"/></g></svg><button id="ai" aria-label="AI 연결하기"><svg viewBox="0 0 60 60" aria-hidden="true"><g><path pathLength="72" d="M23 14Q27 30 43 34Q27 38 23 54Q19 38 3 34Q19 30 23 14Z"/></g><g><path pathLength="24" d="M47.5 3Q49.7 11.8 58.5 14Q49.7 16.2 47.5 25Q45.3 16.2 36.5 14Q45.3 11.8 47.5 3Z"/></g><g><path pathLength="24" d="M50 40.5Q51.5 46.5 57.5 48Q51.5 49.5 50 55.5Q48.5 49.5 42.5 48Q48.5 46.5 50 40.5Z"/></g></svg></button></div>
+  <div class="row"><button id="new">새 프로젝트</button><button id="openfolder">폴더 열기</button></div>
+  <ul id="projects" aria-label="최근 프로젝트"></ul>
+  <p id="homesay" role="status"></p>
+</section>
+<header>
+  <button id="gohome" aria-label="첫 화면으로"><img src="logo-raised.svg" alt="CIDA"></button>
+  <h1 id="title"></h1><p id="say"><span id="work" role="status"></span><span id="status" role="status"></span></p>
+  <div id="acts"><button id="settings">설정</button><button id="render">렌더링</button></div>
+</header>
+<main>
+  <section id="stage"><div id="fit"><div id="frame"><div id="layers"></div><div id="texts"></div><p id="empty"></p></div></div></section>
+  <section id="controls">
+    <button id="play" aria-label="재생"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="go" d="M8 10V5.200L19 12L8 18.800V14"/><path class="stop" d="M8.500 5V19M15.500 5V19"/></svg></button>
+    <div id="units" role="group" aria-label="눈금 단위"><i id="unitknob"></i><button data-unit="time" title="눈금을 시간으로"><span id="clock" aria-label="지금 위치, 분:초:프레임"><b id="now">00:00</b><i id="frame-no">:00</i></span><span id="total"></span></button><button data-unit="frame" title="눈금을 프레임으로"><span id="frames"></span></button><button data-unit="bar" title="눈금을 마디로"><span id="bar"></span></button></div>
+    <div id="inspector"></div>
+    <div class="knob" title="왼쪽은 축소, 오른쪽은 확대. 가운데는 전체 보기"><button id="zoomout" class="bare" aria-label="타임라인 축소"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.700 14.700A6 6 0 1 1 16.300 9.200"/><path d="M15.600 15.600L20 20"/><path class="o" d="M8 10.500H13"/></svg></button><input type="range" class="slide" id="zoom" min="-100" max="100" value="0" aria-label="타임라인 확대와 축소"><button id="zoomin" class="bare" aria-label="타임라인 확대"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.700 14.700A6 6 0 1 1 16.300 9.200"/><path d="M15.600 15.600L20 20"/><path class="o" d="M8 10.500H13M10.500 8V13"/></svg></button></div>
+    <button id="grow" class="bare" title="타임라인 크게 보기" aria-label="타임라인 크게 보기" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="up" d="M12 10V4.500M8.800 7.500L12 4.300L15.200 7.500"/><path class="down" d="M12 14V19.500M8.800 16.500L12 19.700L15.200 16.500"/><path class="o" d="M5 12H16M18.500 12H19"/></svg></button>
+    <div class="knob" title="미리보기 소리 크기"><button id="mute" class="bare" aria-label="소리 끄기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.500 8.500V5L8 9H4.500V15H8L12.500 19V15.500"/><path class="o w1" d="M16 9.500A3.700 3.700 0 0 1 16 14.500"/><path class="o w2" d="M18.800 7A7.500 7.500 0 0 1 18.800 17"/><path class="o x" d="M16.500 9.700L21 14.300M21 9.700L16.500 14.300"/></svg></button><input type="range" class="slide" id="volume" min="0" max="100" value="100" aria-label="소리 크기"></div>
+  </section>
+  <aside id="bin" aria-label="소스">
+    <label class="upload">소스 추가<input id="files" type="file" multiple accept="video/*,audio/*,image/*"></label>
+    <ul id="media"></ul>
+  </aside>
+</main>
+<section id="timeline" aria-label="타임라인"><div id="side"><button id="addlane" title="영상 라인 추가" aria-label="영상 라인 추가"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="o" d="M6 12H18M12 6V18"/></svg></button><div id="lanes"></div></div><div id="scroll"><div id="canvas"><canvas id="ruler" height="34"></canvas><div id="rows"></div></div></div><div id="guide"></div><div id="head"></div></section>
+<dialog id="ask"><form method="dialog">
+  <h2 id="asktitle">새 프로젝트</h2>
+  <label id="namerow">이름<input id="name" maxlength="60" autocomplete="off" required></label>
+  <div id="placerow">저장 위치<div><span id="place"></span><button type="button" id="pickplace">변경</button></div></div>
+  <fieldset><legend>화면 비율</legend><div id="ratios"></div></fieldset>
+  <div class="grid">
+    <label>화질<select id="quality" required></select></label>
+    <label>초당 프레임<select id="fps" required></select></label>
+    <label>BPM<input id="bpm" type="number" min="20" max="400" step="any" placeholder="없음" autocomplete="off"></label>
+    <label>박자<select id="meter"></select></label>
+    <label class="wide">렌더링 형식<select id="format" required></select></label>
+  </div>
+  <p id="size"></p>
+  <div class="row"><button type="button" id="cancel">취소</button><button id="ok">만들기</button></div>
+</form></dialog>
+<dialog id="out"><h2 id="outtitle">렌더링</h2>
+  <div id="outrun"><p id="outnum"><b>0</b>%</p><div id="outbar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div><p id="outstep" role="status"><span></span><span></span></p></div>
+  <button id="outpic" aria-label="결과 보기"></button><p id="outspec"></p><p id="outnote"></p>
+  <div class="row"><button id="outclose">닫기</button><button id="outcancel">취소</button><button id="outfinder">Finder에서 보기</button><button id="outgo">다시 렌더링</button><button id="outplay">결과 보기</button></div></dialog>
+<dialog id="link"><h2>AI 연결</h2><p>연결하면 AI에게 말로 편집을 맡길 수 있습니다.</p><ul id="linklist"></ul><p id="linksay" role="status"></p><div class="row"><button id="linkclose">닫기</button></div></dialog>
+<dialog id="look"><div id="lookbox"></div><div class="row"><span id="lookname"></span><button id="lookclose">닫기</button></div></dialog>
+<script src="text.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

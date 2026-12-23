@@ -1,0 +1,5 @@
+.DS_Store
+.cache/
+.claude/
+recent.json
+node_modules/

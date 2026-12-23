@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "cida": { "command": "node", "args": ["${CLAUDE_PROJECT_DIR:-.}/mcp.mjs"] }
+  }
+}
