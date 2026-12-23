@@ -10,10 +10,10 @@ export function sizeOf([, a, b], q) { return a / b > 16 / 9 + .01 ? [even(q * 16
 
 export const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), two = n => String(n).padStart(2, '0')
 export const kind = src => /\.(png|jpe?g|webp|gif)$/i.test(src) ? 'image' : /\.(mp3|wav|m4a|aac|flac)$/i.test(src) ? 'audio' : 'video'
-export const label = i => i.lines ? i.lines.map(l => l.text).join(' ') : i.src ? i.src.split('/').pop() : i.note || '만드는 중' // 사용자에게는 소스 파일 이름으로 말한다. id는 안에서만 쓴다
+export const label = i => i.lines ? i.lines.map(l => l.text).join(' ') : i.src ? i.src.split('/').pop() : i.note || '빈 컷' // 사용자에게는 소스 파일 이름으로 말한다. id는 안에서만 쓴다
 export function timecode(f, fps) { const n = Math.round(fps), s = Math.floor(f / n); return [`${two(Math.floor(s / 60))}:${two(s % 60)}`, ':' + two(f % n)] } // 분:초, :프레임
 export const METERS = ['4/4', '3/4', '2/4', '5/4', '6/8', '7/8', '12/8'] // 박자. BPM은 4분음표 기준이다
-// 영상 라인이 여러 개일 때 무엇이 보이나: 위 라인(tracks에서 앞)이 아래를 다 가린다. 숨긴 라인과 아직 만드는 중인 클립은 아래를 가리지 않는다. 미리보기와 렌더링이 같이 쓴다
+// 영상 트랙이 여러 개일 때 무엇이 보이나: 위 트랙(tracks에서 앞)이 아래를 다 가린다. 숨긴 트랙과 빈 컷(src 없음)은 아래를 가리지 않는다. 미리보기와 렌더링이 같이 쓴다
 export function shownAt(p, f) {
   let wait
   for (const t of p.tracks) if (t.type === 'video' && !t.hidden) { const i = t.items.findLast(i => i.start <= f && f < i.end); if (i?.src) return i; wait ??= i }

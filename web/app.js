@@ -3,7 +3,7 @@ import { S, say, api } from './core.js'
 import { snap, frameNow, beat, nominal, unit } from './model.js'
 import { act, still, load } from './edit.js'
 import { setPlaying, seek, show } from './player.js'
-import { remove } from './timeline.js'
+import { remove, removeLane } from './timeline.js'
 import { media } from './sources.js'
 import { open, list, home, work } from './projects.js'
 import { checkRender } from './render.js'
@@ -17,7 +17,7 @@ addEventListener('keydown', e => {
   if (mod) return
   if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { e.preventDefault(); setPlaying(!S.playing) }
   if (key === 'arrowleft' || key === 'arrowright') { e.preventDefault(); const dir = key === 'arrowleft' ? -1 : 1; seek(e.shiftKey ? snap(frameNow() + dir * (unit() === 'bar' ? beat() : nominal())) : frameNow() + dir) } // 한 프레임씩, Shift는 1초(마디 눈금이면 한 박)
-  if ((key === 'backspace' || key === 'delete') && S.selected) remove(S.selected)
+  if ((key === 'backspace' || key === 'delete')) S.selected ? remove(S.selected) : removeLane()
 })
 const events = new EventSource('/api/events')
 events.onmessage = async e => {

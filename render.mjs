@@ -190,7 +190,7 @@ async function main() {
   const { width: W, height: H, fps, format } = checkSettings(project), rate = FPS[fps], F = rateOf(fps); toFrames(project); toLooks(project); checkFrames(project); checkTexts(project); nominal = Math.round(fps)
   const codec = CODECS[format], pix = codec.pix, wide = pix.includes('10'), warnings = [], small = new Set()
   const visible = type => project.tracks.filter(t => t.type === type && !t.hidden).flatMap(t => t.items).filter(i => i.end > i.start).sort((a, b) => a.start - b.start)
-  const videos = visible('video'), shown = shownCuts(project) // 라인이 여러 개면 위에 있는 것만 보이고 들린다
+  const videos = visible('video'), shown = shownCuts(project) // 트랙이 여러 개면 위에 있는 것만 보이고 들린다
   const audios = project.tracks.find(t => t.type === 'audio' && !t.hidden)?.items.filter(i => i.end > i.start) || []
   const texts = visible('text').map(item => ({ item, from: item.start, to: item.end }))
   if (!videos.length && !texts.length) throw new Error('타임라인에 영상이 없습니다')
@@ -199,7 +199,7 @@ async function main() {
 
   // 타임라인을 빈틈까지 포함해 프레임 단위 조각으로
   const locate = src => sourcePath(dir, src, () => project.roots), cuts = [], sounds = []; let cursor = 0
-  const covered = videos.filter(i => !i.src).map(name); if (covered.length) warnings.push(`아직 영상이 없는 컷은 아래 라인으로 채웠습니다: ${covered.join(', ')}`)
+  const covered = videos.filter(i => !i.src).map(name); if (covered.length) warnings.push(`아직 영상이 없는 컷은 아래 트랙으로 채웠습니다: ${covered.join(', ')}`)
   for (const { item: i, from, to } of shown) {
     const file = await locate(i.src).catch(() => { throw new Error(`${name(i)} 소스를 찾을 수 없습니다: ${i.src}`) }), image = isImage(file)
     const speed = image || i.out == null ? 1 : (i.out - (i.in || 0)) / (i.end - i.start), offset = from - i.start

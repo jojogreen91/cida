@@ -56,7 +56,7 @@ test('자르기는 붙은 클립을 같이 밀고, 자리 바꾸기는 길이를
   await does('trim_clip', { clip: a, start: '12' }); assert.deepEqual([(await clip(a)).start, (await clip(a)).in], [12, 12]); await assert.rejects(does('trim_clip', { clip: a, end: '500' }), /까지만/)
   await does('swap_clips', { a, b }); const x = await clip(a), y = await clip(b); assert.deepEqual([y.start, y.end, x.start, x.end], [12, 60, 60, 96]); assert.equal(x.out - x.in, 36); assert.equal(y.out - y.in, 48)
   await does('set_clip', { clip: x.id, in: '0', out: '72', mute: true }); assert.deepEqual([(await clip(a)).out, (await clip(a)).mute], [72, true]); await does('set_clip', { clip: a, mute: false }); assert.equal('mute' in await clip(a), false)
-  const w = (await does('add_clip', { note: '만드는 중', length: '1s' })).clip; await does('replace_clip', { clip: w, src: 'sources/b.mp4' }); assert.deepEqual([(await clip(w)).src, (await clip(w)).out, 'note' in await clip(w)], ['sources/b.mp4', 24, false])
+  const w = (await does('add_clip', { note: '밤바다', length: '1s' })).clip; await does('replace_clip', { clip: w, src: 'sources/b.mp4' }); assert.deepEqual([(await clip(w)).src, (await clip(w)).out, 'note' in await clip(w)], ['sources/b.mp4', 24, false])
 })
 test('자막과 스타일', async () => {
   await fresh(); await does('set_style', { name: '가사', look: { font: 'Bebas Neue', fontKo: 'Black Han Sans', size: 90 } }); const t = (await does('add_subtitle', { lines: [{ text: '안녕 HELLO' }], at: '0', end: '2s', style: '가사', look: { color: '#ffd34d', shadow: null } })).clip
@@ -95,11 +95,11 @@ test('stdio로 붙으면 연결됨으로 보이고, 끊으면 사라진다', asy
   p.stdin.write('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"claude-code","version":"1"}}}\n{"jsonrpc":"2.0","method":"notifications/initialized"}\n{"jsonrpc":"2.0","id":2,"method":"tools/list"}\n'); for (let k = 0; k < 50 && out.split('\n').length < 3; k++) await new Promise(r => setTimeout(r, 100))
   const [a, b] = out.trim().split('\n').map(JSON.parse); assert.equal(a.result.protocolVersion, '2025-06-18'); assert.equal(b.result.tools.length, Object.keys(ACTIONS).length); assert.deepEqual(await ai(), ['Claude Code']); p.stdin.end(); await new Promise(r => p.on('close', r)); assert.deepEqual(await ai(), [])
 })
-test('영상 라인: 추가, 옮기기, 가리기, 끄고 켜기, 순서, 지우기', async () => {
+test('영상 트랙: 추가, 옮기기, 가리기, 끄고 켜기, 순서, 지우기', async () => {
   await fresh(); const low = (await does('add_clip', { src: 'sources/a.mp4', at: '0', length: '80' })).clip, { track } = await does('add_track', { type: 'video', name: '완성본' })
   const see = async f => shownAt((await does('get_project')).project, f)?.id
   await assert.rejects(does('add_clip', { src: 'sources/b.mp4' }), /완성본/)
-  const top = (await does('add_clip', { src: 'sources/b.mp4', track, at: '20', length: '20' })).clip, wait = (await does('add_clip', { note: '만드는 중', track, at: '50', length: '10' })).clip
+  const top = (await does('add_clip', { src: 'sources/b.mp4', track, at: '20', length: '20' })).clip, wait = (await does('add_clip', { note: '밤바다', track, at: '50', length: '10' })).clip
   assert.deepEqual([await see(10), await see(20), await see(39), await see(40), await see(55)], [low, top, top, low, low])
   assert.deepEqual(shownCuts((await does('get_project')).project).map(c => [c.item.id, c.from, c.to]), [[low, 0, 20], [top, 20, 40], [low, 40, 80]])
   await does('set_track', { track, hidden: true }); assert.equal(await see(25), low); await does('set_track', { track, hidden: false }); assert.equal(await see(25), top)

@@ -45,7 +45,7 @@ const plans = new WeakMap(), plan = () => { if (!plans.has(S.project)) plans.set
 function show() {
   if (!S.project) return
   const now = shownAt(S.project, frameNow()), keep = new Set()
-  $('empty').textContent = now && !now.src ? now.note || '만드는 중' : items().length ? '' : `${S.project.width}×${S.project.height}`
+  $('empty').textContent = now && !now.src ? label(now) : items().length ? '' : `${S.project.width}×${S.project.height}`
   if (now?.src) {
     const e = slot(now); keep.add(e)
     if (e.tagName === 'VIDEO') {

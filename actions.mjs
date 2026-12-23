@@ -46,7 +46,7 @@ function checkInput(name, a, args) {
 const all = p => p.tracks.flatMap(t => t.items)
 function clipOf(p, id) { for (const track of p.tracks) { const item = track.items.find(i => i.id === id); if (item) return { track, item } } throw fail(404, `'${id}'라는 클립이 없습니다`) }
 function trackOf(p, type, id) {
-  const same = p.tracks.filter(t => t.type === type); if (!id && type === 'video' && same.length > 1) throw fail(400, `영상 라인이 여러 개입니다. track에 어느 라인인지 적어 주세요: ${same.map(t => `${t.id}(${t.name})`).join(', ')}`)
+  const same = p.tracks.filter(t => t.type === type); if (!id && type === 'video' && same.length > 1) throw fail(400, `영상 트랙이 여러 개입니다. track에 어느 트랙인지 적어 주세요: ${same.map(t => `${t.id}(${t.name})`).join(', ')}`)
   const t = id ? p.tracks.find(t => t.id === id) : p.tracks.find(t => t.type === type); if (!t) throw fail(404, '그런 트랙이 없습니다'); if (t.type !== type) throw fail(400, `${t.name} 트랙에는 넣을 수 없습니다`); return t }
 const newId = (list, letter) => { let n = 1; while (list.some(x => x.id === letter + n)) n++; return letter + n }
 async function sourceEnd(ctx, p, src) { if (!src || kind(src) === 'image') return null; const d = (await ctx.info(src)).duration; if (!d) throw fail(400, `${label({ src })}의 길이를 알 수 없습니다`); return Math.max(1, Math.floor(d * rateOf(p.fps) + .01)) }
@@ -132,7 +132,7 @@ export const ACTIONS = {
 
   // ---- 클립 ----
   add_clip: {
-    title: '클립 넣기', about: '영상, 이미지, 소리 소스를 타임라인에 놓는다. 소리 파일은 소리 트랙, 나머지는 영상 트랙에 들어간다. 영상 라인이 여러 개면 track을 적는다. 아직 만드는 중인 컷은 src 없이 note와 length만 적으면 빈 자리로 보인다. 겹치는 자리에는 못 놓는다.',
+    title: '클립 넣기', about: '영상, 이미지, 소리 소스를 타임라인에 놓는다. 소리 파일은 소리 트랙, 나머지는 영상 트랙에 들어간다. 영상 트랙이 여러 개면 track을 적는다. 아직 영상이 없는 컷은 src 없이 note와 length만 적으면 점선 자리로 보인다. note에는 장면 제목만 적는다(예: 밤바다). 겹치는 자리에는 못 놓는다.',
     input: { src: text('list_sources에 나온 src'), at: time('놓을 자리. 비우면 트랙 맨 뒤'), length: time('타임라인에서의 길이. 비우면 원본 길이(이미지는 3초), 뒤에 클립이 있으면 그 앞까지'), in: time('원본의 시작. 비우면 처음부터'), out: time('원본의 끝. length와 다르게 적으면 그만큼 빨라지거나 느려진다'), note: text('메모'), mute: yes('영상에 들어 있는 소리를 끈다'), track: TRACK },
     async edit(p, a, ctx) {
       if (!a.src && !a.note) throw fail(400, 'src나 note 중 하나는 필요합니다')
@@ -149,7 +149,7 @@ export const ACTIONS = {
     },
   },
   replace_clip: {
-    title: '클립의 소스 바꾸기', about: '자리와 길이는 그대로 두고 소스만 바꾼다. 빈 자리(만드는 중)를 채울 때도 쓴다. 새 소스가 짧으면 느려진다.', input: { clip: CLIP, src: text('list_sources에 나온 src'), in: time('원본의 시작. 비우면 처음부터') }, need: ['clip', 'src'],
+    title: '클립의 소스 바꾸기', about: '자리와 길이는 그대로 두고 소스만 바꾼다. 빈 컷을 채울 때도 쓴다. 새 소스가 짧으면 느려진다.', input: { clip: CLIP, src: text('list_sources에 나온 src'), in: time('원본의 시작. 비우면 처음부터') }, need: ['clip', 'src'],
     async edit(p, a, ctx) {
       const { track, item } = clipOf(p, a.clip); if (track.type === 'text' || (track.type === 'audio') !== (kind(a.src) === 'audio')) throw fail(400, '종류가 다른 소스로는 바꿀 수 없습니다')
       const max = await ctx.end(p, a.src), from = a.in ?? 0; if (max != null && from >= max) throw fail(400, `원본은 0~${max}프레임입니다`)
@@ -160,7 +160,7 @@ export const ACTIONS = {
     },
   },
   move_clip: {
-    title: '클립 옮기기', about: '클립이나 자막을 다른 시간이나 같은 종류의 다른 트랙(라인)으로 옮긴다. 길이는 그대로다. 겹치는 자리에는 못 놓는다.', input: { clip: CLIP, at: time('새 시작 자리. 비우면 시간은 그대로'), track: text('옮길 트랙 id. 비우면 트랙은 그대로') }, need: ['clip'],
+    title: '클립 옮기기', about: '클립이나 자막을 다른 시간이나 같은 종류의 다른 트랙으로 옮긴다. 길이는 그대로다. 겹치는 자리에는 못 놓는다.', input: { clip: CLIP, at: time('새 시작 자리. 비우면 시간은 그대로'), track: text('옮길 트랙 id. 비우면 트랙은 그대로') }, need: ['clip'],
     edit(p, a) {
       if (a.at == null && !a.track) throw fail(400, 'at이나 track을 적어 주세요'); const { track, item } = clipOf(p, a.clip), to = a.track ? trackOf(p, track.type, a.track) : track, at = a.at ?? item.start
       item.end += at - item.start; item.start = at; if (to !== track) { track.items = track.items.filter(i => i !== item); to.items.push(item) } byStart(to); return { note: `${label(item)} 옮겼습니다`, clip: item.id }
@@ -203,7 +203,7 @@ export const ACTIONS = {
   // ---- 자막: 모양은 기본값 < 스타일 < look < 줄마다 적은 값 순서로 이긴다 ----
   list_fonts: { title: '글꼴 목록', about: '자막에 쓸 수 있는 글꼴. 전부 상업용으로 써도 된다. ko는 한국어로 부르는 이름, weights는 있는 굵기.', input: { lang: { type: 'string', enum: ['ko', 'en'], description: 'ko는 한글이 있는 글꼴, en은 영어만 있는 글꼴' } }, read: true, global: true, run: (ctx, a) => ({ fonts: fontList().filter(f => !a.lang || f.lang === a.lang).map(({ family, ko, lang, kind, weights }) => ({ family, ko, lang, kind, weights })) }) },
   add_subtitle: {
-    title: '자막 넣기', about: '자막을 넣는다. 같은 종류의 자막이 여러 개면 set_style로 스타일을 만들어 style로 가리킨다. 동시에 여러 자막을 띄우려면 add_track으로 글자 라인을 더 만든다.', input: { lines: LINES, at: time('나타나는 때'), end: time('사라지는 때'), style: text('프로젝트 스타일 이름'), look: LOOKS, track: TRACK }, need: ['lines', 'at', 'end'],
+    title: '자막 넣기', about: '자막을 넣는다. 같은 종류의 자막이 여러 개면 set_style로 스타일을 만들어 style로 가리킨다. 동시에 여러 자막을 띄우려면 add_track으로 글자 트랙을 더 만든다.', input: { lines: LINES, at: time('나타나는 때'), end: time('사라지는 때'), style: text('프로젝트 스타일 이름'), look: LOOKS, track: TRACK }, need: ['lines', 'at', 'end'],
     edit(p, a) { const t = trackOf(p, 'text', a.track), clip = newId(all(p), 'T'); t.items.push({ id: clip, start: a.at, end: a.end, lines: a.lines, ...(a.style && { style: a.style }), ...(a.look && { look: a.look }) }); byStart(t); return { note: '자막을 넣었습니다', clip } },
   },
   set_subtitle: { title: '자막 고치기', about: '자막의 글이나 모양을 고친다. 시간은 move_clip과 trim_clip으로 바꾼다.', input: { clip: CLIP, lines: LINES, style: text('스타일 이름. 빈 글자면 스타일을 뗀다'), look: LOOKS, reset: OFF }, need: ['clip'], edit(p, a) { const { track, item } = clipOf(p, a.clip); if (track.type !== 'text') throw fail(400, '자막이 아닙니다'); if (a.lines) item.lines = a.lines; if (a.style != null) put(item, 'style', a.style || undefined); if (a.look || a.reset) put(item, 'look', look(item.look, a.look, a.reset)); return { note: '자막을 고쳤습니다', clip: item.id } } },
@@ -212,21 +212,21 @@ export const ACTIONS = {
 
   // ---- 트랙 ----
   add_track: {
-    title: '트랙(라인) 추가', about: '영상이나 글자 라인을 하나 더 만든다. 영상 라인은 맨 위에 생기고, 위 라인이 아래 라인을 가린다. 위가 비었거나 숨겨졌거나 아직 만드는 중(src 없음)이면 아래가 보인다. 예: 콘티 라인 위에 완성된 컷을 하나씩 올린다. 가려진 영상은 소리도 안 난다. 글자 라인은 여러 개가 동시에 보인다.', input: { type: { type: 'string', enum: ['video', 'text'], description: 'video는 영상 라인, text는 글자 라인' }, name: text('라인 이름. 예: 콘티, 완성본. 비우면 번호를 붙인다') }, need: ['type'],
-    edit(p, a) { const same = p.tracks.filter(t => t.type === a.type), track = newId(p.tracks, a.type), name = a.name?.trim() || `${a.type === 'video' ? '영상' : '글자'} ${same.length + 1}`, at = a.type === 'video' ? p.tracks.findIndex(t => t.type === 'video') : p.tracks.findLastIndex(t => t.type === 'text') + 1; p.tracks.splice(Math.max(0, at), 0, { id: track, type: a.type, name, items: [] }); return { note: `${name} 라인을 만들었습니다`, track } },
+    title: '트랙 추가', about: '영상이나 글자 트랙을 하나 더 만든다. 영상 트랙은 맨 위에 생기고, 위 트랙이 아래 트랙을 가린다. 위가 비었거나 숨겨졌거나 빈 컷(src 없음)이면 아래가 보인다. 예: 콘티 트랙 위에 완성된 컷을 하나씩 올린다. 가려진 영상은 소리도 안 난다. 글자 트랙은 여러 개가 동시에 보인다.', input: { type: { type: 'string', enum: ['video', 'text'], description: 'video는 영상 트랙, text는 글자 트랙' }, name: text('트랙 이름. 예: 콘티, 완성본. 비우면 번호를 붙인다') }, need: ['type'],
+    edit(p, a) { const same = p.tracks.filter(t => t.type === a.type), track = newId(p.tracks, a.type), name = a.name?.trim() || `${a.type === 'video' ? '영상' : '글자'} ${same.length + 1}`, at = a.type === 'video' ? p.tracks.findIndex(t => t.type === 'video') : p.tracks.findLastIndex(t => t.type === 'text') + 1; p.tracks.splice(Math.max(0, at), 0, { id: track, type: a.type, name, items: [] }); return { note: `${name} 트랙을 만들었습니다`, track } },
   },
   set_track: {
-    title: '트랙(라인) 고치기', about: '라인을 끄고 켜거나, 이름을 바꾸거나, 위아래 순서를 바꾼다. 끈(hidden) 라인은 미리보기와 렌더링에서 빠지고 소리도 안 난다. 클립은 그대로 남는다.', input: { track: text('트랙 id'), hidden: yes('true면 끄고 false면 켠다'), name: text('새 이름'), position: { type: 'integer', description: '같은 종류 안에서 몇 번째 줄에 둘지. 1이 맨 위. 영상은 위 라인이 아래를 가린다' } }, need: ['track'],
+    title: '트랙 고치기', about: '트랙을 끄고 켜거나, 이름을 바꾸거나, 위아래 순서를 바꾼다. 끈(hidden) 트랙은 미리보기와 렌더링에서 빠지고 소리도 안 난다. 클립은 그대로 남는다.', input: { track: text('트랙 id'), hidden: yes('true면 끄고 false면 켠다'), name: text('새 이름'), position: { type: 'integer', description: '같은 종류 안에서 몇 번째 줄에 둘지. 1이 맨 위. 영상은 위 트랙이 아래를 가린다' } }, need: ['track'],
     edit(p, a) {
       const t = p.tracks.find(t => t.id === a.track); if (!t) throw fail(404, '그런 트랙이 없습니다'); if (a.hidden != null) put(t, 'hidden', a.hidden || undefined); if (a.name?.trim()) t.name = a.name.trim()
       if (a.position != null) { // 같은 종류의 자리들 안에서만 순서를 바꾼다
         const seats = p.tracks.flatMap((x, n) => x.type === t.type ? [n] : []), order = seats.map(n => p.tracks[n]).filter(x => x !== t); if (a.position < 1 || a.position > seats.length) throw fail(400, `position은 1~${seats.length}입니다`)
         order.splice(a.position - 1, 0, t); seats.forEach((n, k) => p.tracks[n] = order[k])
       }
-      return { note: `${t.name} 라인을 ${a.hidden == null ? a.position != null ? '옮겼습니다' : '고쳤습니다' : a.hidden ? '껐습니다' : '켰습니다'}` }
+      return { note: `${t.name} 트랙을 ${a.hidden == null ? a.position != null ? '옮겼습니다' : '고쳤습니다' : a.hidden ? '껐습니다' : '켰습니다'}` }
     },
   },
-  remove_track: { title: '트랙(라인) 지우기', about: '영상이나 글자 라인을 지운다. 종류마다 하나는 남긴다. 클립이 있는 라인은 clips를 true로 해야 클립까지 같이 지운다.', input: { track: text('트랙 id'), clips: yes('라인에 있는 클립도 같이 지운다') }, need: ['track'], cut: true, edit(p, a) { const t = p.tracks.find(t => t.id === a.track); if (!t) throw fail(404, '그런 트랙이 없습니다'); if (t.type === 'audio' || p.tracks.filter(x => x.type === t.type).length < 2) throw fail(409, `${t.name} 라인은 하나뿐이라 지울 수 없습니다`); if (t.items.length && !a.clips) throw fail(409, `${t.name} 라인에 클립이 ${t.items.length}개 있습니다. 먼저 빼거나 옮겨 주세요. 같이 지우려면 clips를 true로, 안 보이게만 하려면 set_track의 hidden`); p.tracks = p.tracks.filter(x => x !== t); return { note: `${t.name} 라인을 지웠습니다${t.items.length ? '. Cmd+Z로 되돌릴 수 있습니다' : ''}` } } },
+  remove_track: { title: '트랙 지우기', about: '영상이나 글자 트랙을 지운다. 종류마다 하나는 남긴다. 클립이 있는 트랙은 clips를 true로 해야 클립까지 같이 지운다.', input: { track: text('트랙 id'), clips: yes('트랙에 있는 클립도 같이 지운다') }, need: ['track'], cut: true, edit(p, a) { const t = p.tracks.find(t => t.id === a.track); if (!t) throw fail(404, '그런 트랙이 없습니다'); if (t.type === 'audio' || p.tracks.filter(x => x.type === t.type).length < 2) throw fail(409, `${t.name} 트랙은 하나뿐이라 지울 수 없습니다`); if (t.items.length && !a.clips) throw fail(409, `${t.name} 트랙에 클립이 ${t.items.length}개 있습니다. 먼저 빼거나 옮겨 주세요. 같이 지우려면 clips를 true로, 안 보이게만 하려면 set_track의 hidden`); p.tracks = p.tracks.filter(x => x !== t); return { note: `${t.name} 트랙을 지웠습니다${t.items.length ? '. Cmd+Z로 되돌릴 수 있습니다' : ''}` } } },
 
   // ---- 되돌리기 ----
   undo: { title: '되돌리기', about: '마지막으로 고친 것 하나를 되돌린다. 사용자가 화면에서 고친 것도 포함되니 note로 무엇을 되돌렸는지 확인한다.', input: {}, run: ctx => step(ctx.dir, true) },

@@ -18,7 +18,7 @@ function paint(st) {
 async function checkRender() {
   if (!S.current) return; const was = S.rendering.state, st = S.rendering = await request('get_render', { project: S.current }).catch(() => ({})), on = st.state === 'running'
   $('render').style.setProperty('--p', on ? st.percent + '%' : '0%'); $('render').classList.toggle('busy', on); if (was === 'running' && st.state === 'done' && !calm.matches) $('render').animate([{ transform: 'scale(1)' }, { transform: 'scale(1.07)' }, { transform: 'scale(1)' }], { duration: 460, easing: 'ease-out' })
-  $('render').textContent = on ? `${st.percent}%` : '렌더링'
+  if (on) $('render').querySelector('span').textContent = st.percent; $('render').title = on ? `렌더링 ${st.percent}%` : '렌더링'; $('render').setAttribute('aria-label', $('render').title)
   if (was === 'running' && !on && !$('out').open) say(st.state === 'done' ? '렌더링이 끝났습니다' : st.state === 'cancelled' ? '렌더링을 취소했습니다' : `렌더링하지 못했습니다: ${st.error || st.step}`, st.state === 'failed')
   if ($('out').open) paint(st)
 }

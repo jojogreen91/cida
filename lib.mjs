@@ -103,5 +103,5 @@ export function checkProject(project, before) { // 저장하는 모든 길이 �
   checkSettings(project); checkFrames(project); checkTexts(project)
   const ids = project.tracks.flatMap(t => t.items).map(i => i.id), twice = ids.find((x, n) => ids.indexOf(x) !== n); if (twice) throw fail(400, `id가 겹칩니다: ${twice}`)
   const old = before ? overlaps(before) : new Map()
-  for (const [key, [a, b]] of overlaps(project)) if (!old.has(key)) throw fail(409, `${label(a)}(${a.start}~${a.end})와 ${label(b)}(${b.start}~${b.end})가 겹쳐서 놓을 수 없습니다`, a.lines ? '동시에 띄우려면 add_track으로 글자 트랙을 하나 더 만들고 track에 그 id를 적는다' : '비어 있는 자리로 at을 바꾸거나, 있던 것을 먼저 옮기거나 뺀다. 영상을 겹쳐 두려면 add_track으로 영상 라인을 하나 더 만든다')
+  for (const [key, [a, b]] of overlaps(project)) if (!old.has(key)) throw fail(409, `${label(a)}(${a.start}~${a.end})와 ${label(b)}(${b.start}~${b.end})가 겹쳐서 놓을 수 없습니다`, a.lines ? '동시에 띄우려면 add_track으로 글자 트랙을 하나 더 만들고 track에 그 id를 적는다' : '비어 있는 자리로 at을 바꾸거나, 있던 것을 먼저 옮기거나 뺀다. 영상을 겹쳐 두려면 add_track으로 영상 트랙을 하나 더 만든다')
 }
