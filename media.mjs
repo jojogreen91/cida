@@ -45,15 +45,18 @@ export const infoFile = file => cached(file, 'info2', '.json', async out => {
 export const info = async file => JSON.parse(await fsp.readFile(await infoFile(file), 'utf8'))
 
 export const listSources = async dir => (await fsp.readdir(path.join(dir, 'sources')).catch(() => [])).filter(f => !f.startsWith('.') && MEDIA.has(path.extname(f).toLowerCase())).map(f => 'sources/' + f)
-export async function addSource(dir, wanted, stream) { // 같은 이름이 있으면 -2, -3을 붙인다. 덮어쓰지 않는다
-  const safe = path.basename(wanted || '').normalize('NFC').replace(/[^\p{L}\p{N}._ -]/gu, '_').replace(/^\.+/, ''), ext = path.extname(safe)
-  if (!MEDIA.has(ext.toLowerCase())) throw fail(415, '영상, 음악, 이미지 파일만 넣을 수 있습니다')
-  const to = path.join(dir, 'sources'); await fsp.mkdir(to, { recursive: true })
+const safeName = wanted => path.basename(wanted || '').normalize('NFC').replace(/[^\p{L}\p{N}._ -]/gu, '_').replace(/^\.+/, '')
+export async function addSource(dir, wanted, stream) {
+  const safe = safeName(wanted); if (!MEDIA.has(path.extname(safe).toLowerCase())) throw fail(415, '영상, 음악, 이미지 파일만 넣을 수 있습니다')
+  return 'sources/' + await addFile(path.join(dir, 'sources'), safe, stream)
+}
+export async function addFile(to, name, stream) { // 같은 이름이 있으면 -2, -3을 붙인다. 덮어쓰지 않는다
+  const ext = path.extname(name); await fsp.mkdir(to, { recursive: true })
   const tmp = path.join(to, `.${crypto.randomUUID()}.part`)
   try {
     await pipeline(stream, fs.createWriteStream(tmp))
-    for (let n = 1; ; n++) { const file = n === 1 ? safe : safe.slice(0, -ext.length) + `-${n}` + ext; if (fs.existsSync(path.join(to, file))) continue
+    for (let n = 1; ; n++) { const file = n === 1 ? name : name.slice(0, -ext.length) + `-${n}` + ext; if (fs.existsSync(path.join(to, file))) continue
       try { await fsp.link(tmp, path.join(to, file)) } catch (e) { if (e.code === 'EEXIST') continue; await fsp.rename(tmp, path.join(to, file)) } // link가 안 되는 외장 디스크도 있다
-      return 'sources/' + file }
+      return file }
   } finally { await fsp.rm(tmp, { force: true }) }
 }

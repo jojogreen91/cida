@@ -90,7 +90,7 @@ function setPlaying(on) {
 }
 function seek(t) { if (!S.playing && !S.dragging) glide(); S.time = clamp(Math.round(t), 0, length()); mark(); sound(true); show(); head(!S.dragging); if (!S.playing) tellView() }
 let viewTimer // 클로드가 "지금 여기"를 알 수 있게 보고 있는 위치를 남긴다
-function tellView() { clearTimeout(viewTimer); viewTimer = setTimeout(() => api('view/' + encodeURIComponent(S.current), { method: 'PUT', data: { frame: frameNow(), timecode: code(frameNow()).join(''), position: barBeat(frameNow()), cut: shownAt(S.project, frameNow())?.id ?? null, selected: find(S.selected) ? S.selected : null } }).catch(() => {}), 250) }
+function tellView() { clearTimeout(viewTimer); viewTimer = setTimeout(() => api('view/' + encodeURIComponent(S.current), { method: 'PUT', data: { frame: frameNow(), timecode: code(frameNow()).join(''), position: barBeat(frameNow()), cut: shownAt(S.project, frameNow())?.id ?? null, selected: find(S.selected) ? S.selected : null, doc: S.doc } }).catch(() => {}), 250) }
 function playOnly(i) { // 이 클립만 재생하고 끝에서 멈춘다
   if (S.playing) setPlaying(false); seek(i.start); setPlaying(true)
   const stop = () => { if (!S.playing) return; if (frameNow() >= i.end) { setPlaying(false); seek(i.end - 1) } else requestAnimationFrame(stop) }; stop()

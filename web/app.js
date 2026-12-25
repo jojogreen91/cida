@@ -8,6 +8,7 @@ import { media } from './sources.js'
 import { open, list, home, work } from './projects.js'
 import { checkRender } from './render.js'
 import { showAI } from './ai.js'
+import { docsChanged } from './docs.js'
 import { SCREEN } from './screen.js'
 
 addEventListener('keydown', e => {
@@ -27,6 +28,7 @@ events.onmessage = async e => {
   if (m.list && !S.current) return list()
   if (!S.current || m.id !== S.current) return
   if (m.render) return checkRender()
+  if (m.docs) return docsChanged()
   if (m.ask) { await SCREEN[m.ask.name]?.(m.ask.args); return api('done/' + m.ask.n, { method: 'POST' }) } // AI가 부탁한 화면 조작
   await still()
   S.saving = S.saving.then(() => load()).catch(e => say(e.message, true)); media().catch(() => {}); work()

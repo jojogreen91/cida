@@ -12,10 +12,12 @@ import { promisify } from 'node:util'
 import { FPS, FORMATS, RATIOS, QUALITIES, METERS, LOOK_SCHEMA, TEXT_LOOK, MEDIA, fail, checkSettings, fontList, rateOf, sizeOf, renderSizes, renderPlan, kind, label, speed, fit, trimLimit, trimEnd, changeFps, byStart, timecode } from './lib.mjs'
 import { ROOT, PROJECTS, projectDir, listProjects, remember, idOf, read, edit, step, alone, mediaPath, writeFile, pretty } from './store.mjs'
 import { info, thumb, listSources, addSource } from './media.mjs'
+import { listDocs, readDoc, writeDoc, editDoc, moveDoc, removeDoc, addDoc, docFile } from './docs.mjs'
 
 // ---- 입력 ----
 const text = description => ({ type: 'string', description }), number = description => ({ type: 'number', description }), yes = description => ({ type: 'boolean', description })
 const time = description => ({ type: 'string', description: `${description}. 프레임 번호 "120", 초 "5s"(가장 가까운 프레임으로 맞춘다), 분:초:프레임 "00:05:00" 중 하나`, time: true })
+const DOC = text('문서 이름. list_docs에 나온 그대로. 예: 컨셉.md')
 const CLIP = text('클립 id. get_project에 나온다'), TRACK = text('트랙 id. 그 종류의 트랙이 하나뿐이면 비워도 된다')
 const LINES = { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, ...LOOK_SCHEMA }, required: ['text'] }, description: '자막 줄들. 줄마다 모양을 따로 줄 수도 있다' }
 const LOOKS = { type: 'object', properties: LOOK_SCHEMA, description: '바꿀 모양만 적는다. 안 적은 것은 그대로다' }
@@ -102,13 +104,13 @@ export const ACTIONS = {
       const dir = path.join(place, name); if (fs.existsSync(dir)) throw fail(409, '같은 이름이 이미 있습니다')
       await fsp.mkdir(path.join(dir, 'sources'), { recursive: true })
       await writeFile(path.join(dir, 'project.json'), JSON.stringify({ name, ...s, unit: 'frame', grid, roots: {}, styles: {}, tracks: [{ id: 'video', type: 'video', name: '영상', items: [] }, { id: 'text', type: 'text', name: '글자', items: [] }, { id: 'audio', type: 'audio', name: '소리', items: [] }] }, null, 1) + '\n')
-      remember(dir); return { note: `${name} 만들었습니다`, id: idOf(dir), dir, ...s }
+      remember(dir); return { note: `${name} 만들었습니다`, id: idOf(dir), dir, ...s, next: '이 영상에 대해 쓴 글과 참고 자료는 write_doc과 add_doc으로 이 프로젝트에 남긴다' }
     },
   },
   open_project: { title: '프로젝트 열기', about: '사용자의 화면에 이 프로젝트를 띄운다. 사용자가 열어 달라고 했을 때만 쓴다.', input: {}, need: ['project'], run(ctx) { remember(ctx.dir); if (ctx.from === 'mcp') ctx.tell?.({ open: idOf(ctx.dir) }); return { note: '열었습니다' } } },
   get_project: {
-    title: '프로젝트 보기', about: '편집 내용 전부(설정, 트랙, 클립, 자막, 스타일)와 전체 길이, 사용자가 지금 보고 있는 곳(view)을 보여 준다. 고치기 전에 먼저 본다. 시간은 모두 프레임이고 in~out은 원본에서 쓰는 구간이다. 사용자가 "여기", "이 클립"이라고 하면 view의 frame과 selected를 본다.', input: {}, read: true,
-    async run(ctx) { const { project, rev } = await read(ctx.dir), end = Math.max(0, ...all(project).map(i => i.end)); return { project: { ...project, name: path.basename(ctx.dir) }, rev, length: end, timecode: timecode(end, project.fps).join(''), dir: ctx.dir, view: await fsp.readFile(path.join(ctx.dir, 'view.json'), 'utf8').then(JSON.parse).catch(() => null) } },
+    title: '프로젝트 보기', about: '편집 내용 전부(설정, 트랙, 클립, 자막, 스타일)와 전체 길이, 사용자가 지금 보고 있는 곳(view), 문서 목록(docs)을 보여 준다. 고치기 전에 먼저 본다. 시간은 모두 프레임이고 in~out은 원본에서 쓰는 구간이다. 사용자가 "여기", "이 클립"이라고 하면 view의 frame과 selected를, "이 문서"라고 하면 view의 doc을 본다. 작업을 시작할 때 docs에 문서가 있으면 read_doc으로 먼저 읽는다.', input: {}, read: true,
+    async run(ctx) { const { project, rev } = await read(ctx.dir), end = Math.max(0, ...all(project).map(i => i.end)); return { project: { ...project, name: path.basename(ctx.dir) }, rev, length: end, timecode: timecode(end, project.fps).join(''), dir: ctx.dir, docs: (await listDocs(ctx.dir)).map(d => d.doc), view: await fsp.readFile(path.join(ctx.dir, 'view.json'), 'utf8').then(JSON.parse).catch(() => null) } },
   },
   set_project: {
     title: '프로젝트 설정', about: '화면 비율, 화질, 초당 프레임, 음악의 박자(bpm, meter, bar1)를 바꾼다. 적은 것만 바뀐다. 박자를 정하면 사용자가 눈금을 마디로 볼 수 있다. 초당 프레임을 바꾸면 모든 클립의 프레임 번호가, 크기를 바꾸면 글자 크기가 같이 맞춰진다. 파일 형식은 렌더링할 때 start_render에서 고른다.', input: { ...SETTINGS, ...GRID },
@@ -134,8 +136,22 @@ export const ACTIONS = {
 
   // ---- 소스 ----
   list_sources: { title: '소스 목록', about: '프로젝트에 넣은 영상, 이미지, 소리 파일과 길이(초와 프레임), 크기를 보여 준다.', input: {}, read: true, async run(ctx) { const { project: p } = await read(ctx.dir); return { sources: await Promise.all((await listSources(ctx.dir)).map(async src => { const i = await ctx.info(src).catch(() => ({})), k = kind(src); return { src, kind: k, ...(k !== 'image' && { duration: i.duration ?? null, frames: i.duration ? Math.max(1, Math.floor(i.duration * rateOf(p.fps) + .01)) : null, sound: i.sound }), ...(k !== 'audio' && { width: i.width, height: i.height }) } })) } } },
-  add_source: { title: '소스 추가', about: '이 컴퓨터에 있는 파일을 프로젝트의 소스로 복사한다. 소스 목록에만 들어가고 타임라인에는 놓지 않는다. 같은 이름이 있으면 새 이름을 붙인다.', input: { file: text('파일의 전체 경로'), name: text('저장할 이름. 내용을 알 수 있게 짓는다. 예: 밤바다-2.mp4. 비우면 원래 이름') }, need: ['file'], async run(ctx, a) { if (!path.isAbsolute(a.file) || !MEDIA.has(path.extname(a.file).toLowerCase())) throw fail(400, '영상, 음악, 이미지 파일의 전체 경로를 적어 주세요'); if (!fs.statSync(a.file, { throwIfNoEntry: false })?.isFile()) throw fail(404, '그 파일이 없습니다'); const src = await addSource(ctx.dir, a.name ? path.basename(a.name, path.extname(a.name)) + path.extname(a.file) : path.basename(a.file), fs.createReadStream(a.file)); return { note: `${label({ src })} 넣었습니다`, src } } },
+  add_source: { title: '소스 추가', about: '이 컴퓨터에 있는 파일을 프로젝트의 소스로 복사한다. 소스 목록에만 들어가고 타임라인에는 놓지 않는다. 보고 참고만 할 파일은 소스가 아니라 add_doc으로 넣는다. 같은 이름이 있으면 새 이름을 붙인다.', input: { file: text('파일의 전체 경로'), name: text('저장할 이름. 내용을 알 수 있게 짓는다. 예: 밤바다-2.mp4. 비우면 원래 이름') }, need: ['file'], async run(ctx, a) { if (!path.isAbsolute(a.file) || !MEDIA.has(path.extname(a.file).toLowerCase())) throw fail(400, '영상, 음악, 이미지 파일의 전체 경로를 적어 주세요'); if (!fs.statSync(a.file, { throwIfNoEntry: false })?.isFile()) throw fail(404, '그 파일이 없습니다'); const src = await addSource(ctx.dir, a.name ? path.basename(a.name, path.extname(a.name)) + path.extname(a.file) : path.basename(a.file), fs.createReadStream(a.file)); return { note: `${label({ src })} 넣었습니다`, src } } },
   see_source: { title: '소스 장면 보기', about: '소스의 한 장면을 그림으로 보여 준다. 어느 구간을 쓸지 고를 때 본다.', input: { src: text('list_sources에 나온 src'), at: time('원본의 어디. 비우면 가운데') }, need: ['src'], read: true, async run(ctx, a) { if (kind(a.src) === 'audio') throw fail(400, '소리 파일은 그림이 없습니다'); const { project: p } = await read(ctx.dir), end = await sourceEnd(ctx, p, a.src), f = a.at ?? Math.floor((end || 0) / 2); if (end && f >= end) throw fail(400, `원본은 ${end}프레임까지입니다`); return { src: a.src, at: f, image: { mimeType: 'image/jpeg', data: await fsp.readFile(await thumb(await mediaPath(ctx.dir, a.src), Math.round(f / rateOf(p.fps) * 1000) / 1000, 360), 'base64') } } } },
+
+  // ---- 문서: 이 영상에 대한 글과 자료. 영상에 직접 쓰는 파일은 소스다 ----
+  list_docs: { title: '문서 목록', about: '이 영상에 대한 글과 자료를 보여 준다. 새로 쓰기 전에 이미 있는 문서를 고칠 일인지 먼저 본다.', input: {}, read: true, run: async ctx => ({ docs: await listDocs(ctx.dir) }) },
+  read_doc: { title: '문서 읽기', about: '문서 하나를 읽는다. 이미지면 그림으로 보여 준다.', input: { doc: DOC }, need: ['doc'], read: true, async run(ctx, a) { const { file, ...r } = await readDoc(ctx.dir, a.doc); return { ...r, ...(r.kind === 'image' && ctx.from === 'mcp' && { image: { mimeType: 'image/jpeg', data: await fsp.readFile(await thumb(file, 0, 720), 'base64') } }), ...(!['text', 'image'].includes(r.kind) && { file }) } } },
+  write_doc: {
+    title: '문서 쓰기', about: `이 영상에 대해 쓴 글을 프로젝트에 저장한다. 영상을 만들면서 나온 글은 무엇이든 대화에만 두거나 다른 폴더에 파일로 만들지 말고 전부 여기에 쓴다. 사용자는 CIDA 화면의 문서 창에서 바로 읽는다. 문서 종류나 꼭 있어야 하는 문서는 없다. 필요한 것만 쓴다. 마크다운으로 쓰고, 넣어 둔 그림은 ![설명](색감.png)처럼 넣는다. 이미 있으면 거절하니 일부만 고칠 때는 edit_doc을 쓴다.`,
+    input: { doc: text('저장할 이름. 내용을 알 수 있게 짓는다. 예: 컨셉.md. 문서가 많아져 묶어야 할 때만 "폴더/이름.md"로 적는다'), text: text('문서 전체. 마크다운'), overwrite: yes('이미 있는 문서를 통째로 새로 쓸 때만 켠다. 앞의 것은 history/docs에 남는다') }, need: ['doc', 'text'],
+    async run(ctx, a) { const doc = await writeDoc(ctx.dir, a.doc, a.text, a.overwrite); return { note: '문서를 저장했습니다', doc } },
+  },
+  edit_doc: { title: '문서 고치기', about: '문서의 일부만 고친다. find와 replace로 한 곳을 바꾸거나, append로 맨 뒤에 덧붙인다. 정해진 것이 바뀌면 문서도 같이 고친다. 고치기 전의 것은 history/docs에 남는다. undo로는 되돌리지 못한다.', input: { doc: DOC, find: text('바꿀 글. 문서에 있는 그대로, 한 곳만 가리키게 적는다'), replace: text('find 대신 넣을 글. 지우려면 빈 글'), append: text('맨 뒤에 덧붙일 글. find와 같이 쓰지 않는다') }, need: ['doc'], async run(ctx, a) { return { note: '문서를 고쳤습니다', doc: await editDoc(ctx.dir, a.doc, a) } } },
+  add_doc: { title: '자료 넣기', about: '이 컴퓨터에 있는 참고 이미지, PDF, 영상, 소리, 글 파일을 프로젝트의 문서로 복사한다. 보고 참고만 하는 것은 여기에, 영상에 직접 쓸 것은 add_source로 넣는다. 같은 이름이 있으면 새 이름을 붙인다.', input: { file: text('파일의 전체 경로'), folder: text('묶어 둘 폴더. 보통 비운다'), name: text('저장할 이름. 내용을 알 수 있게 짓는다. 비우면 원래 이름') }, need: ['file'], async run(ctx, a) { return { note: '자료를 넣었습니다', doc: await addDoc(ctx.dir, a.file, a.name, a.folder) } } },
+  move_doc: { title: '문서 옮기기', about: '문서의 이름이나 폴더를 바꾼다. 다른 문서에 적힌 링크는 따라 바뀌지 않으니 필요하면 edit_doc으로 고친다.', input: { doc: DOC, to: text('새 이름. 예: 컨셉.md나 폴더/컨셉.md') }, need: ['doc', 'to'], async run(ctx, a) { return { note: '문서를 옮겼습니다', doc: await moveDoc(ctx.dir, a.doc, a.to) } } },
+  remove_doc: { title: '문서 지우기', about: '문서를 지운다. 사용자가 원할 때만 한다. 지운 것은 kept에 남아 있어서, 되살리려면 그 경로를 add_doc으로 다시 넣는다.', input: { doc: DOC }, need: ['doc'], async run(ctx, a) { return { note: '문서를 지웠습니다', ...await removeDoc(ctx.dir, a.doc) } } },
+  show_doc: { title: '문서 보여 주기', about: '사용자의 화면에 문서 창을 열어 이 문서를 보여 준다. 사용자가 보여 달라고 했을 때 쓴다. 프로젝트가 화면에 열려 있어야 한다.', input: { doc: DOC }, need: ['doc'], async run(ctx, a) { return ctx.screen('show_doc', { doc: (await docFile(ctx.dir, a.doc)).doc }) } },
 
   // ---- 클립 ----
   add_clip: {

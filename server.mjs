@@ -10,6 +10,7 @@ import { pipeline } from 'node:stream/promises'
 import { MIME, fail } from './lib.mjs'
 import { ROOT, PROJECTS, allDirs, hasProject, idOf, projectDir, recent, remember, onRemember, pretty, writeFile, mediaPath } from './store.mjs'
 import { thumb, peaks, infoFile, addSource } from './media.mjs'
+import { docFile } from './docs.mjs'
 import { act, renderState, picked } from './actions.mjs'
 import { handle, connected, newSession, seen, left } from './mcp.mjs'
 import { apps, connect, invite, nameOf } from './setup.mjs'
@@ -52,6 +53,7 @@ function changed(file) {
   if (!dir) return
   const id = idOf(dir), rel = file.slice(dir.length + 1)
   if (rel === 'render.json') return tell({ id, render: true })
+  if (rel === 'docs' || rel.startsWith('docs' + path.sep)) return /\/\.|\.tmp$/.test(rel) ? undefined : soon(id + ' docs', { id, docs: true })
   if (rel === 'project.json' || rel === 'status.json' || rel.startsWith('sources/')) soon(id, { id })
 }
 function watch(dir) {
@@ -112,6 +114,7 @@ async function route(req, res) {
   if (req.method !== 'GET' && req.headers['x-cida'] !== '1') throw fail(403, 'CIDA 화면에서만 바꿀 수 있습니다')
   if (a === 'api') { const f = SCREEN[`${req.method} ${b}`]; if (!f) throw fail(404, '없는 기능입니다'); return f(req, res, c, q) }
   if (req.method !== 'GET') throw fail(404, '없는 페이지입니다')
+  if (a === 'doc') { const { file } = await docFile(projectDir(b), q.get('src') || ''); return q.get('small') ? sendFile(req, res, await thumb(file, 0, 120), 'max-age=3600') : sendFile(req, res, file) }
   if (Object.hasOwn(FILES, a)) return sendFile(req, res, ...await FILES[a](await mediaPath(projectDir(b), q.get('src')), q))
   const file = a === 'fonts' ? path.join(ROOT, 'web', 'fonts', path.basename(b || ''), path.basename(c || '')) : path.join(ROOT, 'web', a || 'index.html')
   if ((a !== 'fonts' && path.dirname(file) !== path.join(ROOT, 'web')) || !fs.statSync(file, { throwIfNoEntry: false })?.isFile()) throw fail(404, '없는 페이지입니다')

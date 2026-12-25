@@ -8,7 +8,7 @@ import { setRuler } from './units.js'
 import { media } from './sources.js'
 import { checkRender } from './render.js'
 
-async function leave() { if (S.playing) setPlaying(false); await S.saving; S.selected = null; S.rendering = {}; clearPlayer() }
+async function leave() { if (S.playing) setPlaying(false); await S.saving; S.selected = null; S.rendering = {}; $('docs').close(); clearPlayer() }
 async function open(id, pic) {
   await leave(); S.current = id; let p
   try { await load(true); await request('open_project', { project: id }); p = (await request('list_projects')).projects.find(p => p.id === id) } catch (e) { await home(); return say(e.message, true) }

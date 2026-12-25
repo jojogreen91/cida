@@ -10,7 +10,8 @@ import { ACTIONS, act } from './actions.mjs'
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 const INSTRUCTIONS = `CIDA는 사용자가 영상 작업을 눈으로 보는 창이고, 편집은 AI가 이 도구들로 한다. 고치면 사용자의 화면에 바로 나타난다.
 처음이면 read_guide를 읽는다. 고치기 전에 get_project로 지금 상태를 본다. 사용자가 "여기", "이 클립"이라고 하면 get_project의 view를 본다.
-시간은 정수 프레임이 기준이고 "5s"나 "00:05:00"으로 적어도 된다. 사용자에게는 id 대신 소스 파일 이름으로 말한다. 시키지 않은 편집은 하지 않는다.`
+시간은 정수 프레임이 기준이고 "5s"나 "00:05:00"으로 적어도 된다. 사용자에게는 id 대신 소스 파일 이름으로 말한다. 시키지 않은 편집은 하지 않는다.
+이 영상에 대해 쓴 글과 참고 자료는 무엇이든 대화에만 남기거나 다른 폴더에 파일로 만들지 않는다. 반드시 write_doc과 add_doc으로 프로젝트의 문서에 저장한다. 작업을 이어받으면 문서부터 읽는다.`
 
 const tools = Object.entries(ACTIONS).map(([name, a]) => ({
   name, title: a.title, description: a.about,

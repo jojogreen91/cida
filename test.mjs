@@ -144,6 +144,27 @@ test('세 형식과 다른 크기로 렌더링한다. 자막 자리는 같고 �
   for (const s of shots.slice(1)) { let d = 0; s.forEach((x, i) => d += Math.abs(x - shots[0][i])); assert.ok(d / s.length < 1.5, `자막 자리가 다르다: ${d / s.length}`) }; assert.ok(new Set(shots[0]).size > 20, '자막이 보인다')
 })
 
+test('문서: 쓰고, 읽고, 고치고, 옮기고, 지운다. 앞의 것은 남는다', async () => {
+  await fresh(); const { dir } = await does('get_project'), old = () => fs.readdirSync(path.join(dir, 'history', 'docs')), names = async () => (await does('list_docs')).docs.map(d => d.doc)
+  assert.deepEqual(await names(), []); await does('write_doc', { doc: '메모/할 일', text: '- [ ] 하나' }); await does('write_doc', { doc: 'docs/컨셉.md', text: '# 컨셉\n\n밤바다. 비용은 $& 원' })
+  assert.equal(fs.readFileSync(path.join(dir, 'docs', '컨셉.md'), 'utf8'), '# 컨셉\n\n밤바다. 비용은 $& 원\n'); assert.deepEqual(await names(), ['컨셉.md', '메모/할 일.md']); assert.deepEqual((await does('get_project')).docs, await names())
+  await assert.rejects(does('write_doc', { doc: '컨셉.md', text: 'x' }), /edit_doc/); await does('edit_doc', { doc: '컨셉', find: '밤바다', replace: "낮바다 $' $1" }); await does('edit_doc', { doc: '컨셉.md', append: '끝' }); assert.equal((await does('read_doc', { doc: '컨셉.md' })).text, "# 컨셉\n\n낮바다 $' $1. 비용은 $& 원\n\n끝\n")
+  await assert.rejects(does('edit_doc', { doc: '컨셉.md', find: '없는 글', replace: 'x' }), /없습니다/); await assert.rejects(does('edit_doc', { doc: '컨셉.md', find: '$', replace: 'x' }), /곳에/); await assert.rejects(does('edit_doc', { doc: '컨셉.md', find: '끝' }), /replace/); assert.equal(old().length, 2)
+  await does('write_doc', { doc: '컨셉.md', text: '새로', overwrite: true }); assert.equal(old().length, 3); await does('move_doc', { doc: '메모/할 일.md', to: '할 일' }); assert.deepEqual(await names(), ['컨셉.md', '할 일.md']); assert.equal(fs.existsSync(path.join(dir, 'docs', '메모')), false, '빈 폴더는 치운다'); await assert.rejects(does('move_doc', { doc: '할 일.md', to: '컨셉.md' }), /이미/)
+  const { kept } = await does('remove_doc', { doc: '컨셉.md' }); assert.deepEqual(await names(), ['할 일.md']); assert.equal((await does('add_doc', { file: kept, name: '컨셉.md' })).doc, '컨셉.md'); assert.equal((await does('read_doc', { doc: '컨셉.md' })).text, '새로\n')
+})
+test('문서: 자료를 넣고, 문서 폴더 밖은 건드리지 못한다', async () => {
+  await fresh(); const { dir } = await does('get_project'), file = path.join(TMP, 'pic.png'); assert.equal((await does('add_doc', { file, name: '색감' })).doc, '색감.png'); assert.equal((await does('add_doc', { file, name: '색감.png' })).doc, '색감-2.png'); assert.equal((await does('read_doc', { doc: '색감.png' })).kind, 'image')
+  assert.deepEqual((await does('list_sources')).sources.length, 4, '자료는 소스가 아니다'); const get = src => raw(`/doc/${P}?src=${encodeURIComponent(src)}`); assert.equal((await get('색감.png')).headers.get('content-type'), 'image/png'); assert.equal((await raw(`/doc/${P}?small=1&src=${encodeURIComponent('색감.png')}`)).status, 200)
+  for (const doc of ['../project.json', '기획/../../project.json', '', '가/나/다.md', '기획/.숨김.md', '/etc/passwd', '..', '기획/<b>.md']) await assert.rejects(does('write_doc', { doc, text: 'x' }), undefined, doc)
+  fs.symlinkSync(path.join(dir, 'project.json'), path.join(dir, 'docs', '몰래.md')); for (const src of ['../project.json', '몰래.md', '없는 것.md', '']) assert.ok([400, 404].includes((await get(src)).status), src); await assert.rejects(does('read_doc', { doc: '몰래.md' }), /없습니다/)
+  await assert.rejects(does('add_doc', { file: path.join(dir, 'project.json') }), /전체 경로/); await assert.rejects(does('write_doc', { doc: '빈.md', text: ' ' }), /빈 문서/)
+  assert.equal((await does('add_doc', { file, folder: '그림', name: '색감' })).doc, '그림/색감.png'); fs.writeFileSync(path.join(dir, 'docs', '손으로.md'), '직접 넣은 것'); assert.equal((await does('list_docs')).docs[0].doc, '손으로.md', '글이 먼저, 폴더는 뒤에'); assert.equal((await does('read_doc', { doc: '손으로.md' })).text, '직접 넣은 것')
+})
+test('문서가 바뀌면 화면에 알린다', async () => {
+  await fresh(); const r = await raw('/api/events'), reader = r.body.getReader(), got = (async () => { let s = ''; for (;;) { const { value, done } = await reader.read(); if (done) return; s += Buffer.from(value); if (s.includes(`{"id":"${P}","docs":true}`)) return true } })()
+  await does('write_doc', { doc: '컨셉.md', text: 'x' }); assert.ok(await Promise.race([got, new Promise(r => setTimeout(r, 4000))])); await reader.cancel()
+})
 test('Codex가 안 깔려 있어도 설정 파일에 등록되고 있던 내용은 그대로다', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cida-codex-')), file = path.join(dir, 'config.toml'), go = () => new Promise(r => { const p = spawn(process.execPath, [path.join(import.meta.dirname, 'setup.mjs'), 'codex'], { env: { ...process.env, CODEX_HOME: dir } }); p.on('close', r) })
   const old = 'model = "x"\n\n[mcp_servers.other]\ncommand = "y"'; fs.writeFileSync(file, old)
