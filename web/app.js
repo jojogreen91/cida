@@ -1,9 +1,9 @@
 // 시작: 단축키, 서버 소식, 처음 열기
 import { S, say, api } from './core.js'
-import { snap, frameNow, beat, nominal, unit } from './model.js'
+import { frameNow, nominal } from './model.js'
 import { act, still, load } from './edit.js'
-import { setPlaying, seek, show } from './player.js'
-import { remove, removeLane } from './timeline.js'
+import { setPlaying, seek, show, toggleFull } from './player.js'
+import { remove, removeLane, zoomBy, zoomTo } from './timeline.js'
 import { media } from './sources.js'
 import { open, list, home, work } from './projects.js'
 import { checkRender } from './render.js'
@@ -11,13 +11,19 @@ import { showAI } from './ai.js'
 import { docsChanged } from './docs.js'
 import { SCREEN } from './screen.js'
 
+let tabbed = false; addEventListener('pointerdown', () => tabbed = false, true)
 addEventListener('keydown', e => {
-  if (!S.project || document.querySelector('dialog[open]') || /^(SELECT|TEXTAREA)$/.test(e.target.tagName) || (e.target.type === 'range' && e.key.startsWith('Arrow'))) return
+  if (e.key === 'Tab') tabbed = true
+  if (!S.project || document.querySelector('dialog[open]') || /^(SELECT|TEXTAREA)$/.test(e.target.tagName) || (tabbed && e.target.type === 'range' && e.key.startsWith('Arrow'))) return // 마우스로 만진 막대는 방향키를 가져가지 않는다. Tab으로 고른 막대만 방향키로 움직인다
   const key = e.key.toLowerCase(), mod = e.metaKey || e.ctrlKey
   if (mod && key === 'z') { e.preventDefault(); return act(e.shiftKey ? 'redo' : 'undo') }
   if (mod) return
   if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { e.preventDefault(); setPlaying(!S.playing) }
-  if (key === 'arrowleft' || key === 'arrowright') { e.preventDefault(); const dir = key === 'arrowleft' ? -1 : 1; seek(e.shiftKey ? snap(frameNow() + dir * (unit() === 'bar' ? beat() : nominal())) : frameNow() + dir) } // 한 프레임씩, Shift는 1초(마디 눈금이면 한 박)
+  if (e.code === 'KeyF' && !e.shiftKey && !e.altKey && !e.repeat) { e.preventDefault(); toggleFull() } // 전체 화면을 켜고 끈다. 자리로 봐서 한글 입력일 때(ㄹ)도 된다
+  if (/^(Equal|NumpadAdd|Minus|NumpadSubtract)$/.test(e.code)) { e.preventDefault(); zoomBy(/Add|Equal/.test(e.code) ? 1 : -1) } // + −는 타임라인 확대와 축소
+  if (key === 'enter' && e.shiftKey) { e.preventDefault(); return zoomTo(0) } // 타임라인 전체 보기로. 플레이헤드는 그대로다
+  if (key === 'enter' && !e.repeat && !(tabbed && e.target.tagName === 'BUTTON')) { e.preventDefault(); seek(0) } // 맨 앞으로. 재생 중이면 처음부터 이어서 재생된다. 마우스로 눌렀던 버튼은 다시 눌리지 않고, Tab으로 고른 버튼만 엔터로 눌린다
+  if (key === 'arrowleft' || key === 'arrowright') { e.preventDefault(); seek(frameNow() + (key === 'arrowleft' ? -1 : 1) * (e.shiftKey ? 1 : nominal())) } // 1초씩, Shift는 한 프레임
   if ((key === 'backspace' || key === 'delete')) S.selected ? remove(S.selected) : removeLane()
 })
 const events = new EventSource('/api/events')

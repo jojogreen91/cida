@@ -9,7 +9,7 @@ import fsp from 'node:fs/promises'
 import path from 'node:path'
 import { spawn, execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { FPS, FORMATS, RATIOS, QUALITIES, METERS, LOOK_SCHEMA, TEXT_LOOK, MEDIA, fail, checkSettings, fontList, rateOf, sizeOf, renderSizes, renderPlan, kind, label, speed, fit, trimLimit, trimEnd, changeFps, byStart, timecode } from './lib.mjs'
+import { FPS, FORMATS, RATIOS, QUALITIES, METERS, LOOK_SCHEMA, TEXT_LOOK, MEDIA, fail, checkSettings, fontList, rateOf, sizeOf, renderSizes, renderPlan, kind, label, speed, fit, trimLimit, trimEnd, slidePoints, splitLevels, LEVELS, changeFps, byStart, timecode } from './lib.mjs'
 import { ROOT, PROJECTS, projectDir, listProjects, remember, idOf, read, edit, step, alone, mediaPath, writeFile, pretty } from './store.mjs'
 import { info, thumb, listSources, addSource } from './media.mjs'
 import { listDocs, readDoc, writeDoc, editDoc, moveDoc, removeDoc, addDoc, docFile } from './docs.mjs'
@@ -20,6 +20,7 @@ const time = description => ({ type: 'string', description: `${description}. 프
 const DOC = text('문서 이름. list_docs에 나온 그대로. 예: 컨셉.md')
 const CLIP = text('클립 id. get_project에 나온다'), TRACK = text('트랙 id. 그 종류의 트랙이 하나뿐이면 비워도 된다')
 const LINES = { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, ...LOOK_SCHEMA }, required: ['text'] }, description: '자막 줄들. 줄마다 모양을 따로 줄 수도 있다' }
+const EASE = text('곡선 모양. linear 일정하게, smooth 부드럽게 시작해 부드럽게 끝(기본), slow 천천히 시작, fast 빠르게 시작, hold 그대로 있다가 끝에서 한 번에. 직접 그리려면 "x1,y1,x2,y2"(CSS cubic-bezier와 같은 0~1 숫자 네 개). 예: "0.7,0,0.9,0.4"')
 const LOOKS = { type: 'object', properties: LOOK_SCHEMA, description: '바꿀 모양만 적는다. 안 적은 것은 그대로다' }
 const OFF = { type: 'array', items: { type: 'string' }, description: '따로 정한 모양 중 지워서 원래대로 돌릴 이름들. 예: ["color"]' }
 const SETTINGS = { ratio: { type: 'string', enum: RATIOS.map(r => r[0]), description: '화면 비율' }, quality: { type: 'integer', enum: QUALITIES.map(q => q[0]), description: '화질. 짧은 변의 픽셀' }, width: { type: 'integer', description: '비율과 화질 대신 크기를 직접 정할 때' }, height: { type: 'integer', description: 'width와 같이 쓴다' }, fps: { type: 'number', enum: Object.keys(FPS).map(Number).sort((a, b) => a - b), description: '초당 프레임' } }
@@ -194,7 +195,7 @@ export const ACTIONS = {
     async edit(p, x, ctx) { const { track, item: a } = clipOf(p, x.a), { track: other, item: b } = clipOf(p, x.b); if (track !== other || a === b) throw fail(400, '같은 트랙의 다른 두 클립이어야 합니다'); if (track.type === 'audio') throw fail(400, '소리는 자리를 맞바꿀 수 없습니다. move_clip을 써 주세요'); const was = [a.start, a.end], ends = [await ctx.end(p, a.src), await ctx.end(p, b.src)]; fit(a, b.start, b.end, ends[0]); fit(b, ...was, ends[1]); byStart(track); return { note: `${label(a)} ↔ ${label(b)} 자리를 바꿨습니다` } },
   },
   trim_clip: {
-    title: '클립 길이 바꾸기', about: '클립이나 자막의 시작이나 끝을 당기거나 늘린다. 빠르기는 그대로고 원본에서 쓰는 구간이 같이 바뀐다. 끝을 바꿀 때 바로 뒤에 붙어 있는 클립은 앞부분이 같이 밀려서 빈틈이 안 생긴다.', input: { clip: CLIP, start: time('새 시작'), end: time('새 끝') }, need: ['clip'],
+    title: '클립 자르기', about: '영상, 이미지, 소리, 자막의 앞이나 뒤를 프레임 단위로 잘라 낸다. 클립이나 자막의 시작이나 끝을 당기거나 늘린다. 빠르기는 그대로고 원본에서 쓰는 구간이 같이 바뀐다. 끝을 바꿀 때 바로 뒤에 붙어 있는 클립은 앞부분이 같이 밀려서 빈틈이 안 생긴다.', input: { clip: CLIP, start: time('새 시작'), end: time('새 끝') }, need: ['clip'],
     async edit(p, a, ctx) {
       const { track, item } = clipOf(p, a.clip), max = await ctx.end(p, item.src); if (a.start == null && a.end == null) throw fail(400, 'start나 end를 적어 주세요')
       if (a.end != null && a.end !== item.end) {
@@ -204,9 +205,20 @@ export const ACTIONS = {
       if (a.start != null && a.start !== item.start) {
         if (a.start >= item.end) throw fail(400, '시작이 끝보다 앞이어야 합니다')
         if (item.out != null) { const from = Math.round((item.in || 0) + (a.start - item.start) * speed(item)); if (from < 0) throw fail(409, `원본 앞쪽이 모자랍니다. 시작은 ${item.start - Math.floor((item.in || 0) / speed(item))}프레임까지만 당길 수 있습니다`); item.in = Math.min(from, item.out - 1) }
-        item.start = a.start
+        slidePoints(item, a.start - item.start); item.start = a.start
       }
       return { note: `${label(item)} 길이를 바꿨습니다`, clip: item.id }
+    },
+  },
+  split_clip: {
+    title: '클립 나누기', about: '클립이나 자막을 한 자리에서 둘로 나눈다. 소리, 영상, 이미지, 자막 모두 된다. 나누기만 하면 재생은 그대로다. 가운데를 들어내려면 두 번 나누고 remove_clip으로 가운데를 뺀다(뒤는 저절로 당겨지지 않으니 move_clip으로 옮긴다). 앞이나 뒤만 잘라 내려면 trim_clip이 쉽다. 페이드 인은 앞 클립에, 페이드 아웃은 뒤 클립에 남는다.',
+    input: { clip: CLIP, at: time('나눌 자리. 클립 안의 시간이 아니라 타임라인의 시간이다. 이 프레임부터 뒤 클립이 된다') }, need: ['clip', 'at'],
+    edit(p, a) {
+      const { track, item } = clipOf(p, a.clip); if (a.at <= item.start || a.at >= item.end) throw fail(400, `나눌 자리는 클립 안이어야 합니다(${item.start + 1}~${item.end - 1}프레임)`)
+      const k = a.at - item.start, [front, back] = splitLevels(item, k), next = { ...structuredClone(item), id: newId(all(p), /^[A-Z]/.exec(item.id)?.[0] ?? 'V'), start: a.at }
+      if (item.out != null) { const cut = Math.round((item.in || 0) + k * speed(item)); if (cut <= (item.in || 0) || cut >= item.out) throw fail(400, '원본이 너무 짧아 여기서는 나눌 수 없습니다'); next.in = cut; item.out = cut }
+      item.end = a.at; for (const x of Object.keys(LEVELS)) { put(item, x, front[x]); put(next, x, back[x]) }
+      track.items.push(next); byStart(track); return { note: `${label(item)} 둘로 나눴습니다`, clip: item.id, next: next.id }
     },
   },
   set_clip: {
@@ -219,6 +231,32 @@ export const ACTIONS = {
       }
       if (a.mute != null) { if (track.type !== 'video') throw fail(400, 'mute는 영상 클립에만 쓸 수 있습니다'); put(item, 'mute', a.mute || undefined) } if (a.note != null) put(item, 'note', a.note || undefined)
       return { note: `${label(item)} 고쳤습니다`, clip: item.id }
+    },
+  },
+  set_fade: {
+    title: '페이드', about: '클립의 처음과 끝에 페이드 인, 페이드 아웃을 넣거나 바꾼다. 소리 클립은 소리가, 영상과 이미지 클립은 화면(검정에서, 검정으로)과 그 영상의 소리가 같이 바뀐다. 자막은 글자가 서서히 나타나고 사라진다. 적은 것만 바뀐다. 클립을 자르거나 늘려도 페이드는 양 끝에 붙어 있다. 중간에서 크기를 바꾸려면 set_curve. 둘을 같이 쓰면 곱해진다.',
+    input: { clip: CLIP, in: time('페이드 인 길이. 0이면 없앤다'), out: time('페이드 아웃 길이. 0이면 없앤다'), inEase: EASE, outEase: EASE, target: { type: 'string', enum: [...Object.keys(LEVELS), 'both'], description: 'volume 소리만, light 화면만, both 둘 다. 비우면 소리 클립은 volume, 자막은 light, 영상은 both' } }, need: ['clip'],
+    edit(p, a) {
+      const { track, item } = clipOf(p, a.clip); if (['in', 'out', 'inEase', 'outEase'].every(k => a[k] == null)) throw fail(400, 'in, out, inEase, outEase 중 하나는 적어 주세요')
+      const to = a.target ?? { audio: 'volume', text: 'light' }[track.type] ?? 'both'; if (track.type === 'text' && to !== 'light') throw fail(400, '자막에는 light만 쓸 수 있습니다'); if (track.type === 'audio' && to !== 'volume') throw fail(400, '소리 클립에는 volume만 쓸 수 있습니다')
+      for (const side of ['in', 'out']) if (a[side] > item.end - item.start) throw fail(400, `클립 길이(${item.end - item.start}프레임)보다 긴 페이드는 넣을 수 없습니다`)
+      for (const k of to === 'both' ? Object.keys(LEVELS) : [to]) {
+        const s = { ...item[k] }; for (const side of ['in', 'out']) { const e = side + 'Ease'; if (a[side] != null) put(s, side, a[side] || undefined); if (a[e] != null) { if (!s[side]) throw fail(400, `${side} 길이를 먼저 정해 주세요`); s[e] = a[e] } if (!s[side]) delete s[e] }
+        put(item, k, Object.keys(s).length ? s : undefined)
+      }
+      return { note: `${label(item)} 페이드를 바꿨습니다`, clip: item.id }
+    },
+  },
+  set_curve: {
+    title: '크기 곡선', about: '클립의 소리 크기나 화면 밝기를 점을 찍은 그래프로 자유롭게 바꾼다. 중간에 소리를 줄였다 키우기, 박자마다 끊기, 화면을 깜빡이기 등. 점 사이는 앞 점의 ease 모양으로 이어진다. 첫 점 앞은 첫 점의 크기, 마지막 점 뒤는 마지막 점의 크기다. points는 통째로 바뀌니 일부만 고칠 때도 get_project에서 본 점을 전부 다시 적는다. 처음과 끝만 서서히 바꾸려면 set_fade가 쉽다.',
+    input: { clip: CLIP, target: { type: 'string', enum: Object.keys(LEVELS), description: 'volume 소리 크기, light 화면 밝기(영상, 이미지)나 글자의 진하기(자막)' }, points: { type: 'array', description: '점의 목록. 빈 목록이면 곡선을 없앤다', items: { type: 'object', required: ['at', 'value'], properties: { at: { type: ['integer', 'string'], description: '클립 맨 앞에서 센 시간(타임라인의 시간이 아니다). 프레임 번호 120, 초 "5s", 분:초:프레임 "00:05:00"' }, value: { type: 'number', description: '크기. 0은 안 들리거나 안 보임, 1은 원래 크기. 1보다 키울 수는 없다' }, ease: EASE } } } }, need: ['clip', 'target', 'points'],
+    edit(p, a) {
+      const { track, item } = clipOf(p, a.clip); if ((track.type === 'text' && a.target !== 'light') || (track.type === 'audio' && a.target !== 'volume')) throw fail(400, '이 클립에는 쓸 수 없습니다. 소리 클립은 volume만, 자막은 light만 쓸 수 있습니다')
+      const points = a.points.map(x => {
+        const odd = Object.keys(x || {}).find(k => !['at', 'value', 'ease'].includes(k)); if (!x || typeof x !== 'object' || x.at == null || x.value == null || odd) throw fail(400, odd ? `점에 '${odd}'라는 값은 없습니다. 쓸 수 있는 것: at, value, ease` : '점마다 at과 value가 필요합니다')
+        return { at: Number.isInteger(x.at) ? x.at : toFrame(x.at, p.fps), value: x.value, ...(x.ease != null && { ease: x.ease }) }
+      }).sort((x, y) => x.at - y.at), s = { ...item[a.target] }
+      put(s, 'points', points.length ? points : undefined); put(item, a.target, Object.keys(s).length ? s : undefined); return { note: `${label(item)} ${LEVELS[a.target]} 곡선을 ${points.length ? '바꿨습니다' : '없앴습니다'}`, clip: item.id }
     },
   },
   remove_clip: { title: '클립 빼기', about: '클립이나 자막을 타임라인에서 뺀다. 소스 파일은 남는다.', input: { clip: CLIP }, need: ['clip'], cut: true, edit(p, a, ctx) { const { track, item } = clipOf(p, a.clip); track.items = track.items.filter(i => i !== item); return { note: `${label(item)} 뺐습니다. ${ctx.from === 'mcp' ? 'undo로' : 'Cmd+Z로'} 되돌릴 수 있습니다` } } },

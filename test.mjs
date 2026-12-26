@@ -6,7 +6,7 @@ import path from 'node:path'
 import os from 'node:os'
 import { spawn, execFileSync } from 'node:child_process'
 import { ACTIONS } from './actions.mjs'
-import { rateOf, changeFps, shownAt, shownCuts, renderSizes, renderPlan } from './lib.mjs'
+import { rateOf, changeFps, levelAt, easing, splitLevels, shownAt, shownCuts, renderSizes, renderPlan } from './lib.mjs'
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'cida-test-')), PORT = 4900 + process.pid % 90, BASE = `http://localhost:${PORT}`
 const env = { ...process.env, PORT: String(PORT), CIDA_PROJECTS: path.join(TMP, 'projects'), CIDA_RECENT: path.join(TMP, 'recent.json') }
@@ -112,6 +112,53 @@ test('박자: 정하고, 바꾸고, 끈다', async () => {
   await assert.rejects(does('set_project', { meter: '3/4' }), /bpm/); await assert.rejects(does('set_ruler', { unit: 'bar' }), /BPM/)
   await does('set_project', { bpm: 120 }); assert.deepEqual(await grid(), { bpm: 120, meter: '4/4', bar1: 0 }); await does('set_project', { meter: '6/8', bar1: 1.5 }); assert.deepEqual(await grid(), { bpm: 120, meter: '6/8', bar1: 1.5 })
   await does('set_project', { quality: 1080 }); assert.equal((await grid()).bpm, 120); await assert.rejects(does('set_project', { bpm: 5 }), /20~400/); await does('set_project', { bpm: 0 }); assert.equal(await grid(), null)
+})
+test('페이드와 곡선: 계산', () => {
+  const near = (a, b, e = 1e-3) => assert.ok(Math.abs(a - b) < e, `${a} != ${b}`), i = { start: 100, end: 200, volume: { in: 10, inEase: 'linear', out: 20, outEase: 'linear' } }
+  assert.equal(levelAt({ start: 0, end: 9 }, 'volume', 3), 1); near(levelAt(i, 'volume', 0), 0); near(levelAt(i, 'volume', 5), .5); assert.equal(levelAt(i, 'volume', 50), 1); near(levelAt(i, 'volume', 90), .5); near(levelAt(i, 'volume', 100), 0)
+  near(levelAt({ ...i, light: i.volume }, 'light', 99, 1), 0) // 마지막 프레임은 완전히 어둡다
+  near(easing('smooth', .5), .5); assert.ok(easing('slow', .5) < .4 && easing('fast', .5) > .6); near(easing('0,0,1,1', .3), .3); assert.equal(easing('hold', .9), 0); assert.equal(easing('hold', 1), 1)
+  const c = { start: 0, end: 100, volume: { points: [{ at: 20, value: 1, ease: 'hold' }, { at: 40, value: .2, ease: 'linear' }, { at: 60, value: .6 }] } }; assert.equal(levelAt(c, 'volume', 0), 1); assert.equal(levelAt(c, 'volume', 39), 1); near(levelAt(c, 'volume', 50), .4); assert.equal(levelAt(c, 'volume', 99), .6)
+})
+test('나누기: 소리와 영상, 자막을 프레임 단위로', async () => {
+  await fresh(); const s = (await does('add_clip', { src: 'sources/s.wav', in: '10', length: '5s' })).clip; await does('set_fade', { clip: s, in: '24', out: '24' })
+  const { next } = await does('split_clip', { clip: s, at: '49' }), a = await clip(s), b = await clip(next); assert.equal(next, 'A2'); assert.deepEqual([a.start, a.end, a.in, a.out, a.volume], [0, 49, 10, 59, { in: 24 }]); assert.deepEqual([b.start, b.end, b.in, b.out, b.volume], [49, 120, 59, 130, { out: 24 }])
+  for (const at of ['0', '49', '500']) await assert.rejects(does('split_clip', { clip: s, at }), /클립 안/)
+  await does('trim_clip', { clip: next, start: '60' }); assert.deepEqual([(await clip(next)).start, (await clip(next)).in], [60, 70]); await assert.rejects(does('trim_clip', { clip: next, start: '40' }), /겹쳐/)
+  const v = (await does('add_clip', { src: 'sources/a.mp4', length: '40', out: '80' })).clip, w = (await does('split_clip', { clip: v, at: '15' })).next; assert.deepEqual([(await clip(v)).out, (await clip(w)).in, (await clip(w)).out], [30, 30, 80])
+  const t = (await does('add_subtitle', { lines: [{ text: 'x' }], at: '0', end: '20' })).clip, u = (await does('split_clip', { clip: t, at: '5' })).next; assert.deepEqual([(await clip(t)).end, (await clip(u)).start, (await clip(u)).lines], [5, 5, [{ text: 'x' }]])
+})
+test('나누기: 페이드와 곡선의 모양이 그대로 이어진다', () => {
+  const i = { start: 0, end: 200, volume: { in: 40, out: 60, outEase: 'slow', points: [{ at: 50, value: 1 }, { at: 120, value: .3 }] }, light: { in: 30, out: 30 } }
+  for (const k of [20, 40, 90, 170]) { const [a, b] = splitLevels(i, k), front = { start: 0, end: k, ...a }, back = { start: k, end: 200, ...b }; for (const [what, tail] of [['volume', 0], ['light', 1]]) for (let f = 0; f < 200; f++) { const got = f < k ? levelAt(front, what, f, tail) : levelAt(back, what, f - k, tail); assert.ok(Math.abs(got - levelAt(i, what, f, tail)) < .002, `${k}에서 나눔, ${what} ${f}프레임`) } }
+})
+test('페이드와 곡선: 넣고, 바꾸고, 자르고, 없앤다', async () => {
+  await fresh(); const a = (await does('add_clip', { src: 'sources/a.mp4' })).clip, s = (await does('add_clip', { src: 'sources/s.wav', length: '5s' })).clip, t = (await does('add_subtitle', { lines: [{ text: 'x' }], at: '0', end: '2s' })).clip
+  await does('set_fade', { clip: s, in: '1s', out: '2s', outEase: '0.7,0,0.9,0.4' }); assert.deepEqual((await clip(s)).volume, { in: 24, out: 48, outEase: '0.7,0,0.9,0.4' }); await does('set_fade', { clip: s, in: '0' }); assert.deepEqual((await clip(s)).volume, { out: 48, outEase: '0.7,0,0.9,0.4' }); await does('set_fade', { clip: s, out: '0' }); assert.equal('volume' in await clip(s), false)
+  await does('set_fade', { clip: a, in: '12' }); assert.deepEqual([(await clip(a)).light, (await clip(a)).volume], [{ in: 12 }, { in: 12 }]); await does('set_fade', { clip: a, in: '0', target: 'volume' }); assert.deepEqual([(await clip(a)).light, (await clip(a)).volume], [{ in: 12 }, undefined])
+  await does('set_curve', { clip: s, target: 'volume', points: [{ at: '2s', value: .3 }, { at: 0, value: 1, ease: 'slow' }] }); assert.deepEqual((await clip(s)).volume, { points: [{ at: 0, value: 1, ease: 'slow' }, { at: 48, value: .3 }] })
+  await does('trim_clip', { clip: s, start: '24' }); assert.deepEqual((await clip(s)).volume.points.map(p => p.at), [-24, 24], '앞을 잘라도 점은 보이던 자리에 있다'); await does('trim_clip', { clip: s, start: '0' }); assert.deepEqual((await clip(s)).volume.points.map(p => p.at), [0, 48])
+  await does('set_project', { fps: 60 }); assert.equal((await clip(s)).volume.points[1].at, 120); assert.equal((await clip(a)).light.in, 30); await does('set_project', { fps: 24 })
+  await does('set_curve', { clip: s, target: 'volume', points: [] }); assert.equal('volume' in await clip(s), false)
+  for (const [name, x, why] of [['set_fade', { clip: t, in: '5', target: 'volume' }, /자막/], ['set_curve', { clip: t, target: 'volume', points: [] }, /자막/], ['set_fade', { clip: s, in: '5', target: 'light' }, /volume만/], ['set_fade', { clip: s, in: '9s' }, /긴 페이드/], ['set_fade', { clip: s, in: '5', inEase: 'bouncy' }, /linear/], ['set_fade', { clip: s, outEase: 'slow' }, /길이를 먼저/], ['set_curve', { clip: s, target: 'light', points: [] }, /volume만/], ['set_curve', { clip: s, target: 'volume', points: [{ at: 0, value: 2 }] }, /0~1/], ['set_curve', { clip: s, target: 'volume', points: [{ at: 3, value: 1 }, { at: 3, value: 0 }] }, /겹치지/], ['set_curve', { clip: s, target: 'volume', points: [{ at: 0, value: 1, size: 1 }] }, /size/]]) await assert.rejects(does(name, x), why)
+})
+test('자막 페이드: 렌더링한 글자의 진하기가 계산과 같다', { timeout: 120000 }, async () => {
+  const black = path.join(TMP, 'black.mp4'); execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=black:s=640x360:r=24:d=2', '-pix_fmt', 'yuv420p', black])
+  await fresh(); await does('add_source', { file: black }); for (const [i, o] of [[0, 20], [20, 48]]) await does('add_clip', { src: 'sources/black.mp4', in: String(i), out: String(o) }) // 자막이 컷을 넘어간다
+  const box = { color: '#ffffff', x: .3, y: .1, radius: 0 }, t = (await does('add_subtitle', { lines: [{ text: 'x' }], at: '5', end: '40', look: { color: '#ffffff', shadow: null, x: .5, y: .5, box } })).clip; await does('set_fade', { clip: t, in: '6', out: '1s' }); assert.deepEqual((await clip(t)).light, { in: 6, out: 24 }); assert.equal('volume' in await clip(t), false)
+  await does('start_render'); let st; do { await new Promise(r => setTimeout(r, 300)); st = await does('get_render') } while (['running', 'none'].includes(st.state)); assert.equal(st.state, 'done', st.error)
+  const T = await clip(t), pix = execFileSync('ffmpeg', ['-v', 'error', '-i', path.join((await does('get_project')).dir, st.file), '-vf', 'crop=2:2:640:360', '-pix_fmt', 'yuv420p', '-f', 'rawvideo', '-'], { maxBuffer: 1e8 }); assert.equal(pix.length, 48 * 6)
+  for (let f = 0; f < 48; f++) { const y = (pix[f * 6] - 16) / 219, want = f >= 5 && f < 40 ? levelAt(T, 'light', f - 5, 1) : 0; assert.ok(Math.abs(y - want) < .03, `${f}프레임 진하기 ${y} != ${want}`) }
+})
+test('페이드와 곡선: 렌더링한 소리와 밝기가 계산과 같다', { timeout: 120000 }, async () => {
+  const white = path.join(TMP, 'white.mp4'), tone = path.join(TMP, 'noise8.wav'); execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=white:s=640x360:r=24:d=4', '-pix_fmt', 'yuv420p', white]); execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'anoisesrc=d=4:c=white:a=0.3:seed=3:r=48000', tone])
+  await fresh(); for (const file of [white, tone]) await does('add_source', { file }); const v = (await does('add_clip', { src: 'sources/white.mp4' })).clip, s = (await does('add_clip', { src: 'sources/noise8.wav' })).clip
+  await does('set_fade', { clip: v, in: '1s', out: '1s', outEase: 'slow' }); await does('set_curve', { clip: v, target: 'light', points: [{ at: 36, value: 1 }, { at: 48, value: .4 }, { at: 60, value: 1 }] }); await does('set_fade', { clip: s, in: '1s', inEase: 'linear', out: '1s' }); await does('set_curve', { clip: s, target: 'volume', points: [{ at: 40, value: 1, ease: 'hold' }, { at: 56, value: .25 }] })
+  await does('start_render'); let st; do { await new Promise(r => setTimeout(r, 300)); st = await does('get_render') } while (['running', 'none'].includes(st.state)); assert.equal(st.state, 'done', st.error)
+  const file = path.join((await does('get_project')).dir, st.file), pix = execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-vf', 'crop=2:2:600:300', '-pix_fmt', 'yuv420p', '-f', 'rawvideo', '-'], { maxBuffer: 1e8 }), V = await clip(v), A = await clip(s); assert.equal(pix.length, 96 * 6)
+  for (let f = 0; f < 96; f++) { const y = (pix[f * 6] - 16) / 219; assert.ok(Math.abs(y - levelAt(V, 'light', f, 1)) < .02, `${f}프레임 밝기 ${y} != ${levelAt(V, 'light', f, 1)}`) }
+  const pcm = f => { const b = execFileSync('ffmpeg', ['-v', 'error', '-i', f, '-ac', '1', '-ar', '48000', '-f', 'f32le', '-'], { maxBuffer: 1e9 }); return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)) }, got = pcm(file), src = pcm(tone), loud = (x, f) => Math.sqrt(x.slice(f * 2000, f * 2000 + 2000).reduce((a, b) => a + b * b, 0) / 2000)
+  for (let f = 1; f < 95; f++) assert.ok(Math.abs(loud(got, f) / loud(src, f) - levelAt(A, 'volume', f + .5)) < .06, `${f}프레임 소리 ${loud(got, f) / loud(src, f)} != ${levelAt(A, 'volume', f + .5)}`)
 })
 test('렌더링: 모든 검사를 통과한다', { timeout: 120000 }, async () => {
   await fresh(29.97); await does('add_clip', { src: 'sources/a.mp4', in: '1s', length: '1s' }); await does('add_clip', { src: 'sources/pic.png', length: '12' }); await does('add_clip', { src: 'sources/b.mp4', length: '20', out: '40' }); await does('add_clip', { src: 'sources/s.wav', length: '2s' }); await does('add_subtitle', { lines: [{ text: '안녕 HELLO' }], at: '10', end: '40', look: { font: 'Bebas Neue' } })

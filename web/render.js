@@ -1,6 +1,6 @@
 // 렌더링 창: 설정(set) → 렌더링하는 중(run) → 완료(done). 못 만들었으면 fail. 큰 영상은 늘 왼쪽 같은 자리에 있다
 // 속으로 하는 검사는 보여 주지 않는다(AI는 get_render로 본다). 고른 형식과 크기는 이번에 만드는 파일에만 쓴다
-import { FORMATS, renderSizes, shownAt, speed, rateOf, kind, clamp } from './shared.js'
+import { FORMATS, renderSizes, shownAt, speed, rateOf, kind, clamp, levelAt } from './shared.js'
 import { S, $, calm, say, el, api, url } from './core.js'
 import { request } from './edit.js'
 import { frameNow } from './model.js'
@@ -17,11 +17,11 @@ const place = file => `${S.project.name} / ${file}`
 let drawn = ''
 async function still(frame) {
   const p = S.project, i = shownAt(p, frame), t = i?.src && kind(i.src) !== 'image' ? ((i.in || 0) + (frame - i.start) * speed(i)) / rateOf(p.fps) : 0, at = t => url('thumb', i.src, `&t=${Math.max(0, t).toFixed(3)}&h=720`), src = i?.src ? at(t) : ''
-  const texts = p.tracks.filter(t => t.type === 'text' && !t.hidden).flatMap(t => t.items).filter(i => i.start <= frame && frame < i.end), key = src + JSON.stringify(texts); if (drawn === key) return; drawn = key
+  const texts = p.tracks.filter(t => t.type === 'text' && !t.hidden).flatMap(t => t.items).filter(i => i.start <= frame && frame < i.end), key = src + JSON.stringify(texts.map(i => i.light ? [i, frame] : i)); if (drawn === key) return; drawn = key
   const pic = el('div', { className: 'shot' }); if (src) { // 원본이 끝나는 자리라 장면이 없으면 조금 앞을 본다
     const img = el('img', { src, alt: '' }); await img.decode().catch(() => { img.src = at(t - .25); return img.decode() }).then(() => pic.append(img), () => {}) }
   if (drawn !== key) return // 기다리는 동안 다른 장면으로 바뀌었다
-  pic.append(el('div', { className: 'texts' }, ...texts.map(i => window.textNode(i, p)))); const old = [...$('outpic').children]; $('outpic').append(pic)
+  pic.append(el('div', { className: 'texts' }, ...texts.map(i => { const e = window.textNode(i, p); if (i.light) e.style.opacity = window.textLook(i, p).opacity * levelAt(i, 'light', frame - i.start, 1); return e }))); const old = [...$('outpic').children]; $('outpic').append(pic)
   if (old.length && !calm.matches) await pic.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260 }).finished.catch(() => {}); old.forEach(e => e.remove())
 }
 function clear() { drawn = ''; $('outpic').querySelector('video')?.pause(); $('outpic').replaceChildren() }

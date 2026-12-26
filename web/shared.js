@@ -51,6 +51,43 @@ export function renderPlan(p) { // 길이, 렌더링할 수 없는 까닭(blocke
 }
 export const byStart = track => track.items.sort((a, b) => a.start - b.start)
 
+// ---- 페이드와 곡선: 클립의 소리 크기(volume)와 화면 밝기(light, 자막은 글자의 진하기). 미리보기와 렌더링이 같은 계산을 쓴다 ----
+// {in, inEase, out, outEase, points:[{at, value, ease}]}. in과 out은 페이드 길이라 클립을 잘라도 양 끝에 붙어 있다. points는 클립 맨 앞에서 센 프레임과 크기(0~1)이고, 셋을 곱한 것이 최종 크기다
+export const LEVELS = { volume: '소리 크기', light: '화면 밝기' }
+export const EASES = { linear: [0, 0, 1, 1], smooth: [.42, 0, .58, 1], slow: [.42, 0, 1, 1], fast: [0, 0, .58, 1], hold: null } // hold: 그대로 있다가 끝에서 한 번에 바뀐다
+export function easeOf(e = 'smooth') { // 이름이나 "x1,y1,x2,y2"(CSS cubic-bezier와 같다). 못 읽으면 undefined
+  if (Object.hasOwn(EASES, e)) return EASES[e]
+  const n = String(e).split(',').map(x => x.trim() === '' ? NaN : Number(x)); return n.length === 4 && n.every(x => x >= 0 && x <= 1) ? n : undefined
+}
+export function easing(e, x) { // 0~1의 때를 0~1의 크기로
+  const c = easeOf(e); if (x <= 0) return 0; if (x >= 1) return 1; if (!c) return 0
+  const at = (a, b, t) => 3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + t ** 3; let lo = 0, hi = 1
+  for (let n = 0; n < 30; n++) { const mid = (lo + hi) / 2; if (at(c[0], c[2], mid) < x) lo = mid; else hi = mid }
+  return at(c[1], c[3], (lo + hi) / 2)
+}
+export function levelAt(i, what, t, tail = 0) { // t: 클립 맨 앞에서 센 프레임(소수도 된다). 장면은 tail을 1로 해서 마지막 프레임이 완전히 어두워지게 한다
+  const s = i[what]; if (!s) return 1; const last = i.end - i.start - tail, list = s.points || []; let v = 1
+  if (list.length) { const n = list.findLastIndex(p => p.at <= t), a = list[Math.max(0, n)], b = list[n + 1]; v = n < 0 || !b ? a.value : a.value + (b.value - a.value) * easing(a.ease, (t - a.at) / (b.at - a.at)) }
+  if (s.in) { const n = Math.max(1, Math.min(s.in, last)); v *= easing(s.inEase, t / n) }
+  if (s.out) { const n = Math.max(1, Math.min(s.out, last)); v *= 1 - easing(s.outEase, (t - last + n) / n) }
+  return v
+}
+export function slidePoints(i, by) { for (const k in LEVELS) for (const p of i[k]?.points || []) p.at -= by } // 앞을 자르면 점은 보이던 자리에 그대로 있다. 잘려 나간 점도 남겨 두어 다시 늘리면 돌아온다
+
+export function splitLevels(i, k) { // 앞에서 k프레임째에 나눴을 때 앞과 뒤가 가질 크기. 이어서 들으면 나누기 전과 같다
+  const parts = [{}, {}], len = i.end - i.start
+  for (const what in LEVELS) {
+    const s = i[what], tail = what === 'light' ? 1 : 0; if (!s) continue; const { in: a, inEase, out: b, outEase, points } = s, move = (list, by) => list.map(p => ({ ...p, at: p.at - by })); let halves
+    if (k >= (a || 0) && k <= len - (b ? b + tail : 0)) halves = [{ ...(a && { in: a, ...(inEase && { inEase }) }), ...(points && { points }) }, { ...(b && { out: b, ...(outEase && { outEase }) }), ...(points && { points: move(points, k) }) }] // 나눈 곳 너머의 점도 남겨 두어야 선이 그대로다
+    else { // 페이드 한가운데를 나누면 모양을 점으로 옮긴다
+      const step = Math.ceil(len / 800), at = new Set([k, len]); for (let f = 0; f < len; f += step) at.add(f)
+      const drawn = [...at].sort((x, y) => x - y).map(f => ({ at: f, value: Math.round(Math.min(1, Math.max(0, levelAt(i, what, f, tail))) * 1e4) / 1e4, ease: 'linear' })); halves = [drawn.filter(p => p.at <= k), move(drawn.filter(p => p.at >= k), k)].map(points => ({ points }))
+    }
+    halves.forEach((h, n) => { if (Object.keys(h).length) parts[n][what] = h })
+  }
+  return parts
+}
+
 // ---- 클립의 길이와 원본 구간. sourceEnd는 원본이 끝나는 프레임 ----
 export const speed = i => i.out == null ? 1 : (i.out - (i.in || 0)) / (i.end - i.start)
 export function fit(i, start, end, sourceEnd) { // 자리가 바뀌어도 빠르기는 그대로. 원본이 모자랄 때만 느려진다
@@ -64,10 +101,12 @@ export function trimLimit(track, i, sourceEnd) { // 끝을 어디까지 늘릴 �
 export const pushed = (next, end) => next.out == null ? end : Math.max(end, next.start - Math.floor((next.in || 0) / speed(next))) // 앞쪽 원본이 없으면 빈틈으로 둔다
 export function trimEnd(track, i, end, sourceEnd) {
   const { next } = trimLimit(track, i, sourceEnd), s = next && pushed(next, end); fit(i, i.start, end, sourceEnd)
-  if (next) { if (next.out != null) next.in = clamp(Math.round((next.in || 0) + (s - next.start) * speed(next)), 0, next.out - 1); next.start = s }
+  if (next) { if (next.out != null) next.in = clamp(Math.round((next.in || 0) + (s - next.start) * speed(next)), 0, next.out - 1); slidePoints(next, s - next.start); next.start = s }
 }
 export function changeFps(p, fps) { // 같은 순간을 가리키게 프레임 번호를 바꾼다
   const k = rateOf(fps) / rateOf(p.fps), f = n => Math.round(n * k)
-  for (const i of p.tracks.flatMap(t => t.items)) { const same = i.out != null && i.out - (i.in || 0) === i.end - i.start; i.start = f(i.start); i.end = Math.max(i.start + 1, f(i.end)); if (i.in != null) i.in = f(i.in); if (i.out != null) i.out = same ? (i.in || 0) + i.end - i.start : Math.max((i.in || 0) + 1, f(i.out)) }
+  for (const i of p.tracks.flatMap(t => t.items)) { const same = i.out != null && i.out - (i.in || 0) === i.end - i.start; i.start = f(i.start); i.end = Math.max(i.start + 1, f(i.end)); if (i.in != null) i.in = f(i.in); if (i.out != null) i.out = same ? (i.in || 0) + i.end - i.start : Math.max((i.in || 0) + 1, f(i.out))
+    for (const l of Object.keys(LEVELS).map(k => i[k]).filter(Boolean)) { for (const k of ['in', 'out']) if (l[k]) l[k] = Math.max(1, f(l[k])); if (l.points) l.points = l.points.map(x => ({ ...x, at: f(x.at) })).filter((x, n, a) => x.at !== a[n + 1]?.at) }
+  }
   p.fps = fps
 }

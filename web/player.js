@@ -1,18 +1,18 @@
 // 미리보기와 재생. 음악이 기준 시계이고 영상이 거기에 맞춘다
-import { clamp, kind, label, speed, shownAt, shownCuts } from './shared.js'
+import { clamp, kind, label, speed, levelAt, shownAt, shownCuts } from './shared.js'
 import { el, url, say, $, S, api } from './core.js'
 import { F, items, track, at, frameNow, code, barBeat, length, find } from './model.js'
 import { glide } from './timeline.js'
 import { showUnits } from './units.js'
 
 const audio = new Audio();
- audio.preload = 'auto'
+ audio.preload = 'auto'; audio.gain = 1 // gain: 페이드와 곡선이 정한 지금 크기
 let started = 0
 const slots = new Map() // item id -> element
 function slot(item) {
   const key = item.id + '|' + item.src; let e = slots.get(key); if (e) return e
   if (kind(item.src) === 'image') e = el('img', { src: url('media', item.src), alt: '' })
-  else { e = el('video', { src: url('media', item.src), muted: true, playsInline: true, preload: 'auto' }); e.volume = loud(); e.currentTime = ((item.in || 0) + .25) / F() }
+  else { e = el('video', { src: url('media', item.src), muted: true, playsInline: true, preload: 'auto' }); e.gain = 1; e.volume = loud(); e.currentTime = ((item.in || 0) + .25) / F() }
   e.onerror = () => say(`${label(item)} 파일을 열 수 없습니다`, true)
   slots.set(key, e); $('layers').append(e); return e
 }
@@ -24,7 +24,7 @@ let audioItem = null
 let volume = Number(localStorage.getItem('volume') ?? 100), muted = false
 const loud = () => muted ? 0 : (volume / 100) ** 2 // 귀에 고르게 들리도록
 function level() {
-  audio.volume = loud(); for (const e of slots.values()) if (e.tagName === 'VIDEO') e.volume = loud()
+  audio.volume = loud() * audio.gain; for (const e of slots.values()) if (e.tagName === 'VIDEO') e.volume = loud() * e.gain
   const v = muted ? 0 : volume; $('volume').value = v; $('volume').style.setProperty('--v', v + '%'); $('mute').dataset.level = v === 0 ? 'off' : v < 50 ? 'low' : 'high'; $('mute').setAttribute('aria-label', v ? '소리 끄기' : '소리 켜기')
 }
 function setVolume(v) { volume = v; muted = false; localStorage.setItem('volume', v); level() }
@@ -34,9 +34,10 @@ function sound(force) {
   const t = track('audio'), i = t && !t.hidden ? at(t, frameNow()) : null
   if (i !== audioItem || force) {
     if (i && audio.dataset.src !== S.current + i.src) { audio.src = url('media', i.src); audio.dataset.src = S.current + i.src }
-    if (i) audio.currentTime = ((i.in || 0) + S.time - i.start) / F()
+    if (i) { const t = ((i.in || 0) + S.time - i.start) / F(); if (force || audio.paused || Math.abs(audio.currentTime - t) > .08) audio.currentTime = t } // 나눈 클립이 그대로 이어지면 끊지 않고 계속 재생한다
     audioItem = i
   }
+  if (i) { audio.gain = levelAt(i, 'volume', S.time - i.start); audio.volume = loud() * audio.gain }
   if (S.playing && i && audio.paused) audio.play().catch(() => {})
   if ((!S.playing || !i) && !audio.paused) audio.pause()
 }
@@ -47,10 +48,10 @@ function show() {
   const now = shownAt(S.project, frameNow()), keep = new Set()
   $('empty').textContent = now && !now.src ? label(now) : items().length ? '' : `${S.project.width}×${S.project.height}`
   if (now?.src) {
-    const e = slot(now); keep.add(e)
+    const e = slot(now); keep.add(e); e.style.opacity = levelAt(now, 'light', frameNow() - now.start, 1) // 뒤가 검정이라 투명해지는 만큼 어두워진다
     if (e.tagName === 'VIDEO') {
       const r = speed(now), want = place(now, S.time)
-      e.playbackRate = clamp(r, .0625, 16); e.muted = !!now.mute
+      e.playbackRate = clamp(r, .0625, 16); e.muted = !!now.mute; e.gain = levelAt(now, 'volume', S.time - now.start); e.volume = loud() * e.gain
       if (Math.abs(e.currentTime - want) > (S.playing ? .18 * Math.max(1, r) : .1 / F()) && !e.seeking) e.currentTime = want
       if (S.playing && e.paused) e.play().catch(() => {}); if (!S.playing && !e.paused) e.pause()
     }
@@ -67,6 +68,7 @@ function show() {
     $('texts').dataset.sig = sig
     $('texts').replaceChildren(...words.map(w => textNode(w, S.project)))
   }
+  words.forEach((w, n) => { if (w.light) $('texts').children[n].style.opacity = textLook(w, S.project).opacity * levelAt(w, 'light', frameNow() - w.start, 1) }) // 자막 페이드
 }
 function needle() { const s = $('scroll'), x = S.time * S.scale - s.scrollLeft; $('head').style.left = s.offsetLeft + x + 'px'; $('head').hidden = x < -1 || x > s.clientWidth + 1 }
 function head(follow) {
@@ -97,6 +99,19 @@ function playOnly(i) { // 이 클립만 재생하고 끝에서 멈춘다
 }
 function clearPlayer() { clearTimeout(viewTimer); S.time = 0; audioItem = null; audio.pause(); slots.forEach(e => e.remove()); slots.clear() }
 $('play').onclick = () => S.project && setPlaying(!S.playing)
+// 전체 화면. 버튼이나 미리보기 두 번 누르기로 켜고, 두 번 누르기나 Esc로 돌아온다. 브라우저가 전체 화면을 막아 둔 곳에서는 창을 가득 채운다
+const fit = $('fit'), isFull = () => fit.classList.contains('full'), full = on => { fit.classList.toggle('full', on); wake() }
+let idle; function wake() { clearTimeout(idle); fit.classList.remove('idle'); if (isFull()) idle = setTimeout(() => fit.classList.add('idle'), 2000) } // 가만히 두면 마우스 화살표를 숨긴다
+async function toggleFull() {
+  if (document.fullscreenElement === fit) return document.exitFullscreen()
+  if (isFull()) return full(false)
+  if (!S.project) return
+  $('full').blur(); full(true) // 버튼에 초점이 남으면 스페이스가 재생 대신 버튼을 누른다
+  await fit.requestFullscreen?.().catch(() => {})
+}
+$('full').onclick = fit.ondblclick = toggleFull; fit.onpointermove = wake
+document.addEventListener('fullscreenchange', () => { const on = document.fullscreenElement === fit; if (on !== isFull()) full(on) })
+addEventListener('keydown', e => { if (e.key === 'Escape' && isFull() && !document.fullscreenElement && !document.querySelector('dialog[open]')) full(false) })
 level()
 
-export { sourceEnd, learn, show, needle, head, setPlaying, seek, tellView, clearPlayer, setVolume, playOnly }
+export { sourceEnd, learn, show, needle, head, setPlaying, seek, tellView, clearPlayer, setVolume, playOnly, toggleFull }

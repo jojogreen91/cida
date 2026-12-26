@@ -15,7 +15,7 @@ import { spawn, execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { once } from 'node:events'
 import { pathToFileURL } from 'node:url'
-import { FPS, FORMATS, shownCuts, renderPlan, checkSettings, checkFrames, checkTexts, toFrames, toLooks, rateOf, sourcePath, isImage } from './lib.mjs'
+import { FPS, FORMATS, levelAt, checkLevels, shownCuts, renderPlan, checkSettings, checkFrames, checkTexts, toFrames, toLooks, rateOf, sourcePath, isImage } from './lib.mjs'
 
 const run = promisify(execFile)
 const dir = path.resolve(process.argv[2] || ''), wants = { format: process.argv[3], size: /^(\d+)x(\d+)$/.exec(process.argv[4] || '') } // 형식과 크기는 이번 파일에만 쓴다
@@ -106,7 +106,7 @@ const item = JSON.stringify(t.item), missing = await evaluate(`(async () => { //
 
 // ---- 컷 하나를 규격에 맞는 장면들로 ----
 async function cutArgs(cut, ctx) {
-  const { W, H, F, rate, pix } = ctx, n = cut.to - cut.from, inputs = [], chain = []
+  const { W, H, F, rate, pix, tmp } = ctx, n = cut.to - cut.from, inputs = [], chain = []
   const fit = `scale=w=${W}:h=${H}:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1:flags=lanczos+accurate_rnd+full_chroma_int:out_color_matrix=bt709:out_range=tv`
   if (!cut.file) { inputs.push('-f', 'lavfi', '-i', `color=black:s=${W}x${H}:r=${rate}`); chain.push(`format=${pix}`) }
   else if (cut.image) {
@@ -126,9 +126,20 @@ async function cutArgs(cut, ctx) {
   }
   chain.push(`pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:black`, 'setsar=1', COLOR, 'tpad=stop=-1:stop_mode=clone')
   if (cut.skip) chain.push(`trim=start_frame=${cut.skip}`, 'setpts=PTS-STARTPTS')
-  let graph = `[0:v]${chain.join(',')}[v0]`, out = 'v0'
+  let graph = `[0:v]${chain.join(',')}[v0]`, out = 'v0', at = 1
+  const over = `overlay=format=${{ yuv420p: 'yuv420', yuv420p10le: 'yuv420p10', yuv422p10le: 'yuv422p10' }[pix]}:alpha=straight`
+  if (cut.light) { // 밝기: 장면마다 투명도가 다른 검은 판을 덮는다. 미리보기의 opacity와 같은 계산이다. 자막은 그 위에 놓여 어두워지지 않는다
+    const file = path.join(tmp, `light${cut.from}.rgba`), px = Buffer.alloc(n * 16); for (let f = 0; f < n; f++) for (let k = 0; k < 4; k++) px[f * 16 + k * 4 + 3] = Math.round(255 * (1 - cut.light(cut.from + f)))
+    fs.writeFileSync(file, px); inputs.push('-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', '2x2', '-r', rate, '-i', file); graph += `;[1:v]scale=${W}:${H}:flags=neighbor[dark];[v0][dark]${over}[lit]`; out = 'lit'; at = 2
+  }
   ctx.texts.filter(t => t.from < cut.to && t.to > cut.from).forEach((t, k) => {
-    inputs.push('-i', t.png); graph += `;[${out}][${k + 1}:v]overlay=format=${{ yuv420p: 'yuv420', yuv420p10le: 'yuv420p10', yuv422p10le: 'yuv422p10' }[pix]}:alpha=straight:enable='between(n,${t.from - cut.from},${t.to - cut.from - 1})'[v${k + 1}]`; out = `v${k + 1}`
+    let text = `${at++}:v`
+    if (t.item.light) { // 자막 페이드: 장면마다 글자의 투명도에 곱한다. 미리보기의 opacity와 같은 계산이다
+      const file = path.join(tmp, `fade${cut.from}-${k}.gray`), px = Buffer.alloc(n * 4); for (let f = 0; f < n; f++) px.fill(Math.round(255 * Math.min(1, Math.max(0, levelAt(t.item, 'light', cut.from + f - t.from, 1)))), f * 4, f * 4 + 4)
+      fs.writeFileSync(file, px); inputs.push('-loop', '1', '-framerate', rate, '-i', t.png, '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', '2x2', '-r', rate, '-i', file)
+      graph += `;[${text}]format=rgba,split[c${k}][p${k}];[p${k}]alphaextract[a${k}];[${at++}:v]scale=${W}:${H}:flags=neighbor,format=gray[m${k}];[a${k}][m${k}]blend=all_mode=multiply[f${k}];[c${k}][f${k}]alphamerge[t${k}]`; text = `t${k}`
+    } else inputs.push('-i', t.png)
+    graph += `;[${out}][${text}]${over}:enable='between(n,${t.from - cut.from},${t.to - cut.from - 1})'[v${k + 1}]`; out = `v${k + 1}`
   })
   return [...inputs, '-filter_complex', graph, '-map', `[${out}]`, '-frames:v', String(n), '-pix_fmt', pix, '-f', 'rawvideo', 'pipe:1']
 }
@@ -137,11 +148,17 @@ async function cutArgs(cut, ctx) {
 const sample = seconds => Math.round(seconds * RATE) // 시작과 끝을 각각 표본 번호로 바꿔서 이어 붙인 소리에 틈이 없다
 async function mixAudio(sounds, seconds, tmp) {
   if (!sounds.length) return null
-  const total = sample(seconds), inputs = [], parts = []
+  const total = sample(seconds), inputs = [], parts = [], curves = []
   sounds.forEach((s, k) => {
     inputs.push('-ss', s.in.toFixed(6), '-t', ((s.end - s.start) * s.speed).toFixed(6), '-i', s.file)
     const tempo = []; let r = s.speed; while (r < .5) { tempo.push('atempo=0.5'); r /= .5 } while (r > 100) { tempo.push('atempo=100'); r /= 100 } if (Math.abs(r - 1) > 1e-6) tempo.push(`atempo=${r.toFixed(9)}`)
-    parts.push(`[${k}:a:0]${['aresample=48000:filter_size=64', 'aformat=sample_fmts=fltp:channel_layouts=stereo', ...tempo, `atrim=end_sample=${sample(s.end) - sample(s.start)}`, `adelay=${sample(s.start)}S:all=1`].join(',')}[a${k}]`)
+    parts.push(`[${k}:a:0]${['aresample=48000:filter_size=64', 'aformat=sample_fmts=fltp:channel_layouts=stereo', ...tempo, `atrim=end_sample=${sample(s.end) - sample(s.start)}`].join(',')}${s.level ? `[raw${k}];[raw${k}][curve${k}]amultiply,` : ','}adelay=${sample(s.start)}S:all=1[a${k}]`)
+    if (s.level) curves.push([k, s])
+  })
+  curves.forEach(([k, s], n) => { // 소리 크기: 1000분의 1초마다 구해서 이은 곡선을 곱한다. 계단이 없어서 지직거리지 않는다
+    const count = sample(s.end) - sample(s.start), gain = new Float32Array(count), step = RATE / 1000; let a = s.level(0)
+    for (let x = 0; x < count; x += step) { const b = s.level((x + step) / RATE); for (let j = 0; j < step && x + j < count; j++) gain[x + j] = a + (b - a) * j / step; a = b }
+    const file = path.join(tmp, `curve${k}.f32`); fs.writeFileSync(file, Buffer.from(gain.buffer)); inputs.push('-f', 'f32le', '-ar', String(RATE), '-ac', '1', '-i', file); parts.push(`[${sounds.length + n}:a]pan=stereo|c0=c0|c1=c0,aformat=sample_fmts=fltp:channel_layouts=stereo[curve${k}]`)
   })
   const mix = path.join(tmp, 'mix.wav')
   await ffmpeg([...inputs, '-filter_complex', `${parts.join(';')};${sounds.map((_, k) => `[a${k}]`).join('')}amix=inputs=${sounds.length}:normalize=0:duration=longest,apad=whole_len=${total},atrim=end_sample=${total}[out]`, '-map', '[out]', '-c:a', 'pcm_f32le', mix], ['ignore', 'ignore', 'pipe']).done
@@ -179,6 +196,7 @@ async function againstSource(cut, part, { W, H, F }) { // 가장 비슷한 이�
     cut.image ? small(['-i', cut.file], 'format=rgba', 4, 1) : small(['-ss', at.toFixed(6), '-i', cut.file], `${matrix}fps=${(F / cut.speed).toFixed(6)}`, 3, 4),
     small(['-ss', Math.max(0, (mid - .5) / F).toFixed(6), '-i', part], `crop=${bw}:${bh}`, 3, 1)])
   if (!refs.length || !mine) return 255
+  if (cut.light) for (const ref of refs) for (let i = 0; i < ref.length; i++) ref[i] *= cut.light(mid) // 일부러 어둡게 한 만큼 원본도 어둡게 해서 견준다
   return Math.min(...refs.map(ref => { const d = []; for (let i = 0; i < GRID * GRID; i++) d.push(Math.max(Math.abs(ref[i * 3] - mine[i * 3]), Math.abs(ref[i * 3 + 1] - mine[i * 3 + 1]), Math.abs(ref[i * 3 + 2] - mine[i * 3 + 2]))); return d.sort((a, b) => a - b)[Math.floor(d.length * .7)] }))
 }
 
@@ -189,7 +207,7 @@ async function main() {
   const project = JSON.parse(await fsp.readFile(path.join(dir, 'project.json'), 'utf8')) // 시작할 때의 편집으로 끝까지 간다
   const format = wants.format || (FORMATS[project.format] ? project.format : 'h264'); if (!Object.hasOwn(CODECS, format)) throw new Error('파일 형식은 h264, h265, prores 중 하나입니다')
   const { width: W, height: H, fps } = checkSettings({ ...project, ...(wants.size && { width: Number(wants.size[1]), height: Number(wants.size[2]) }) }), settings = { width: W, height: H, fps, format }; checkSettings(project); report({ settings }, true) // 자막 크기는 project.width에 견준 비율이라 다른 크기로 만들어도 자리가 같다
-  const rate = FPS[fps], F = rateOf(fps); toFrames(project); toLooks(project); checkFrames(project); checkTexts(project); nominal = Math.round(fps)
+  const rate = FPS[fps], F = rateOf(fps); toFrames(project); toLooks(project); checkFrames(project); checkTexts(project); checkLevels(project); nominal = Math.round(fps)
   const codec = CODECS[format], pix = codec.pix, wide = pix.includes('10'), warnings = [], small = new Set()
   const visible = type => project.tracks.filter(t => t.type === type && !t.hidden).flatMap(t => t.items).filter(i => i.end > i.start).sort((a, b) => a.start - b.start)
   const videos = visible('video'), shown = shownCuts(project) // 트랙이 여러 개면 위에 있는 것만 보이고 들린다
@@ -208,17 +226,17 @@ async function main() {
     const p = await probe(file); if (!p.video) throw new Error(`${name(i)} 소스에 영상이 없습니다`)
     // 가운데가 가려져 뒤쪽 조각만 쓸 때, 빠르기를 바꾼 컷은 처음부터 풀어서 앞을 버려야 통째로 만들 때와 같은 장면이 나온다
     const start = (i.in || 0) + offset * speed, skip = !image && offset && (speed !== 1 || start / F >= p.duration) ? offset : 0
-    cuts.push({ id: name(i), file, image, from, to, in: start, skip, speed }); cursor = to
+    cuts.push({ id: name(i), file, image, from, to, in: start, skip, speed, light: i.light && (f => levelAt(i, 'light', f - i.start, 1)) }); cursor = to
     if (!image) {
       const turned = Math.abs(p.video.side_data_list?.find(s => s.rotation)?.rotation || 0) % 180 === 90, [w, h] = turned ? [p.video.height, p.video.width] : [p.video.width, p.video.height]
       if (Math.min(W / w, H / h) > 1.05) small.add(path.basename(i.src))
       if ((start + (to - from) * speed) / F > p.duration + 1.5 / F) warnings.push(`${name(i)} 원본이 짧아 마지막 장면이 멈춰 있습니다`)
-      if (p.audio && !i.mute) sounds.push({ file, start: from / F, end: to / F, in: start / F, speed })
+      if (p.audio && !i.mute) sounds.push({ file, start: from / F, end: to / F, in: start / F, speed, level: i.volume && (t => levelAt(i, 'volume', offset + t * F)) })
     }
   }
   if (small.size) warnings.push(`원본이 작아 흐릴 수 있습니다: ${[...small].join(', ')}`)
   if (cursor < N) cuts.push({ from: cursor, to: N })
-  for (const i of audios) { const file = await locate(i.src).catch(() => { throw new Error(`${name(i)} 소스를 찾을 수 없습니다: ${i.src}`) }); if (!(await probe(file)).audio) throw new Error(`${name(i)} 소스에 소리가 없습니다`); sounds.push({ file, start: i.start / F, end: i.end / F, in: (i.in || 0) / F, speed: 1 }) }
+  for (const i of audios) { const file = await locate(i.src).catch(() => { throw new Error(`${name(i)} 소스를 찾을 수 없습니다: ${i.src}`) }); if (!(await probe(file)).audio) throw new Error(`${name(i)} 소스에 소리가 없습니다`); sounds.push({ file, start: i.start / F, end: i.end / F, in: (i.in || 0) / F, speed: 1, level: i.volume && (t => levelAt(i, 'volume', t * F)) }) }
 
   const out = path.join(dir, 'renders'); await fsp.mkdir(out, { recursive: true })
   const d = new Date(), two = x => String(x).padStart(2, '0'), stamp = `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}`
@@ -237,7 +255,7 @@ async function main() {
   const enc = ffmpeg(['-f', 'rawvideo', '-pix_fmt', pix, '-s', `${W}x${H}`, '-r', rate, '-i', 'pipe:0', ...(sound ? ['-i', sound.file] : []), '-map', '0:v', ...(sound ? ['-map', '1:a'] : []), '-vf', COLOR, ...codec.video, '-g', String(Math.round(F * 2)), '-pix_fmt', pix, ...(sound ? codec.audio : []), ...codec.more, part].filter((x, i, a) => format !== 'prores' || (x !== '-g' && a[i - 1] !== '-g')), ['pipe', 'ignore', 'pipe'])
   enc.stdin.on('error', () => {})
   for (const cut of cuts) {
-    const dec = ffmpeg(await cutArgs(cut, { W, H, F, rate, pix, texts }), ['ignore', 'pipe', 'pipe']), before = sent.pos
+    const dec = ffmpeg(await cutArgs(cut, { W, H, F, rate, pix, texts, tmp }), ['ignore', 'pipe', 'pipe']), before = sent.pos
     for await (const chunk of dec.stdout) {
       sent.feed(chunk)
       if (!enc.stdin.write(chunk)) await Promise.race([once(enc.stdin, 'drain'), enc.done.then(() => { throw new Error('인코더가 먼저 끝났습니다') })])

@@ -40,7 +40,7 @@ export async function handle(m, how) { // JSON-RPC 하나를 받아 답을 돌�
   if (m.id == null) return null
   const ok = result => ({ jsonrpc: '2.0', id: m.id, result }), p = m.params || {}
   switch (m.method) {
-    case 'initialize': return ok({ protocolVersion: VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: 'cida', title: 'CIDA', version: '1.1.0' }, instructions: INSTRUCTIONS })
+    case 'initialize': return ok({ protocolVersion: VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: 'cida', title: 'CIDA', version: '1.2.0' }, instructions: INSTRUCTIONS })
     case 'ping': return ok({})
     case 'tools/list': return ok({ tools })
     case 'tools/call': return Object.hasOwn(ACTIONS, p.name) ? ok(await call(p, how)) : { jsonrpc: '2.0', id: m.id, error: { code: -32602, message: `Unknown tool: ${p.name}` } }

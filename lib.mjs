@@ -2,7 +2,7 @@
 import fsp from 'node:fs/promises'
 import path from 'node:path'
 import { readFileSync } from 'node:fs'
-import { FPS, rateOf, label } from './web/shared.js'
+import { FPS, LEVELS, easeOf, rateOf, label } from './web/shared.js'
 export * from './web/shared.js'
 
 export const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json',
@@ -91,6 +91,20 @@ export function checkTexts(project) {
   }
 }
 
+export function checkLevels(project) { // 페이드와 곡선
+  for (const t of project.tracks) for (const i of t.items) for (const [k, name] of Object.entries(LEVELS)) {
+    const s = i[k], bad = why => fail(400, `${label(i)}의 ${name}: ${why}`); if (s === undefined) continue
+    if ((k === 'volume' && t.type === 'text') || (k === 'light' && t.type === 'audio')) throw bad('이 클립에는 쓸 수 없습니다')
+    if (!s || typeof s !== 'object' || Array.isArray(s)) throw bad('형식이 올바르지 않습니다')
+    for (const x of Object.keys(s)) if (!['in', 'inEase', 'out', 'outEase', 'points'].includes(x)) throw bad(`'${x}'라는 값은 없습니다`)
+    for (const x of ['in', 'out']) if (s[x] != null && !(Number.isInteger(s[x]) && s[x] > 0)) throw bad('페이드 길이는 1 이상의 정수 프레임이어야 합니다')
+    if (s.points != null && !Array.isArray(s.points)) throw bad('points는 점의 목록이어야 합니다')
+    if (s.points?.length > 1000) throw bad('점은 1000개까지 찍을 수 있습니다')
+    for (const [n, p] of (s.points || []).entries()) if (!Number.isInteger(p?.at) || (n && p.at <= s.points[n - 1].at) || typeof p.value !== 'number' || !(p.value >= 0 && p.value <= 1)) throw bad('점의 at은 겹치지 않는 정수 프레임, value는 0~1이어야 합니다')
+    for (const e of [s.inEase, s.outEase, ...(s.points || []).map(p => p.ease)]) if (e !== undefined && easeOf(e) === undefined) throw bad(`곡선 모양을 읽지 못했습니다: ${JSON.stringify(e)}. linear, smooth, slow, fast, hold 중 하나나 "0.3,0,0.7,1"처럼 0~1의 숫자 네 개로 적어 주세요`)
+  }
+}
+
 // 같은 트랙에서 겹친 짝. 고치기 전부터 있던 것은 봐준다(그래야 하나씩 고칠 수 있다)
 export function overlaps(project) {
   const found = new Map()
@@ -99,7 +113,7 @@ export function overlaps(project) {
 }
 export function checkProject(project, before) { // 저장하는 모든 길이 지나는 검사
   if (!Array.isArray(project?.tracks) || project.tracks.some(t => !Array.isArray(t.items))) throw fail(400, '프로젝트 형식이 올바르지 않습니다')
-  checkSettings(project); checkFrames(project); checkTexts(project)
+  checkSettings(project); checkFrames(project); checkTexts(project); checkLevels(project)
   const ids = project.tracks.flatMap(t => t.items).map(i => i.id), twice = ids.find((x, n) => ids.indexOf(x) !== n); if (twice) throw fail(400, `id가 겹칩니다: ${twice}`)
   const old = before ? overlaps(before) : new Map()
   for (const [key, [a, b]] of overlaps(project)) if (!old.has(key)) throw fail(409, `${label(a)}(${a.start}~${a.end})와 ${label(b)}(${b.start}~${b.end})가 겹쳐서 놓을 수 없습니다`, a.lines ? '동시에 띄우려면 add_track으로 글자 트랙을 하나 더 만들고 track에 그 id를 적는다' : '비어 있는 자리로 at을 바꾸거나, 있던 것을 먼저 옮기거나 뺀다. 영상을 겹쳐 두려면 add_track으로 영상 트랙을 하나 더 만든다')

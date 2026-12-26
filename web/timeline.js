@@ -1,9 +1,10 @@
 // 타임라인: 그리기, 끌기, 자석, 확대, 고른 클립
-import { clamp, kind, label, speed, fit, trimLimit, pushed } from './shared.js'
+import { clamp, kind, label, speed, fit, trimLimit, pushed, levelAt } from './shared.js'
 import { calm, GLIDE, $, S, el, url, round, say } from './core.js'
 import { length, F, nominal, unit, meter, beat, bar1, clock, track, free, frameNow, snap, find, span } from './model.js'
 import { act } from './edit.js'
 import { head, tellView, seek, sourceEnd, needle, playOnly } from './player.js'
+import { graph } from './levels.js'
 
 function redraw() { // 컷이 새 자리로 미끄러진다. 새 컷은 떠오르고, 빠진 컷은 사라진다
   if (calm.matches || document.hidden) return draw()
@@ -66,7 +67,7 @@ function laneAt(y, type) { // 그 높이에 있는 트랙. 종류가 다르거�
 }
 function draw() {
   shape()
-  $('canvas').style.width = length() * S.scale + 200 + 'px'
+  $('canvas').style.width = breadth() + 'px'
   $('rows').replaceChildren(...S.project.tracks.map(t => { const row = el('div', { className: laneClass(t) }); row.dataset.track = t.id; row.append(...t.items.map(i => block(t, i))); return row }))
   lanes(); ruler(); waves(); inspect(); head()
 }
@@ -76,7 +77,7 @@ function block(t, i) {
   if (t.type === 'audio') e.prepend(el('canvas', { height: 48 }))
   e.onpointerdown = ev => t.type !== 'audio' && ev.clientX > e.getBoundingClientRect().right - 9 ? trim(ev, t, i) : pick(ev, t, i, e) // 맨 끝의 틈을 잡아도 자르기
   if (t.type !== 'audio') { const h = el('div', { className: 'edge' }); h.onpointerdown = ev => trim(ev, t, i); e.append(h) }
-  return e
+  graph(t, i, e); return e
 }
 const place = (e, i) => { e.style.left = i.start * S.scale + 'px'; e.style.width = Math.max(2, (i.end - i.start) * S.scale) + 'px' }
 function ruler() {
@@ -110,7 +111,7 @@ async function waves() {
     const data = await peaksOf(i.src), box = document.querySelector(`.audio [data-id="${CSS.escape(i.id)}"]`), c = box?.querySelector('canvas'); if (!c || !data) continue
     const w = Math.min(box.clientWidth, $('scroll').clientWidth), off = clamp($('scroll').scrollLeft - i.start * S.scale, 0, box.clientWidth - w), g = c.getContext('2d')
     c.width = w; c.style.width = w + 'px'; g.fillStyle = '#85878d'
-    for (let x = 0; x < w; x += 2) { const a = Math.floor(((x + off) / S.scale + (i.in || 0)) / F() * data.perSecond), b = Math.max(a + 1, Math.floor(((x + 2 + off) / S.scale + (i.in || 0)) / F() * data.perSecond)), h = Math.max(0, ...data.peaks.slice(a, b)) * .46; g.fillRect(x, 24 - h / 2, 1.5, Math.max(1, h)) }
+    for (let x = 0; x < w; x += 2) { const a = Math.floor(((x + off) / S.scale + (i.in || 0)) / F() * data.perSecond), b = Math.max(a + 1, Math.floor(((x + 2 + off) / S.scale + (i.in || 0)) / F() * data.perSecond)), h = Math.max(0, ...data.peaks.slice(a, b)) * .46 * levelAt(i, 'volume', (x + off) / S.scale); g.fillRect(x, 24 - h / 2, 1.5, Math.max(1, h)) }
   }
 }
 function select(id, keep = false) { if (!keep) lane = null; S.selected = id; document.querySelectorAll('#rows .track').forEach(e => e.classList.toggle('sel', !!laneNow() && e.dataset.track === lane)); document.querySelectorAll('.item').forEach(e => e.classList.toggle('sel', e.dataset.id === id)); inspect(); tellView() }
@@ -162,18 +163,40 @@ function trim(ev, t, i) { // 붙어 있는 다음 컷은 같이 밀어서 빈틈
   drag(ev, dx => { const m = magnet(i.end + dx, list); end = clamp(m ?? snap(i.end + dx), i.start + 1, wall); guide(m != null && end === m ? m : null); const q = id => document.querySelector(`[data-id="${CSS.escape(id)}"]`); place(q(i.id), { start: i.start, end }); if (next) place(q(next.id), { start: pushed(next, end), end: next.end }) },
     cancelled => { guide(null); if (cancelled || end === i.end) return redraw(); act('trim_clip', { clip: i.id, end }, false) })
 }
-$('ruler').onpointerdown = ev => { if (!S.project) return; caught = null; const go = x => seekSnap((x - $('scroll').getBoundingClientRect().left + $('scroll').scrollLeft) / S.scale); go(ev.clientX); const x = ev.clientX, s = $('scroll').scrollLeft; drag(ev, dx => go(x + dx * S.scale - ($('scroll').scrollLeft - s)), () => tellView()) }
+const pressed = { at: -1e9, time: 0 }
+$('ruler').ondblclick = () => { const x = $('scroll').scrollLeft; seek(pressed.time); $('scroll').scrollLeft = x; tellView(); zoomTo(0) } // 두 번 누르면 전체 보기로. 첫 번째 누름에 옮겨 간 플레이헤드는 있던 자리로 돌려놓는다
+$('ruler').onpointerdown = ev => { // 누르면 그 자리로 간다. 누른 채 끌면 잡은 자리가 손을 따라온다: 좌우는 스크롤, 아래는 확대, 위는 축소. 플레이헤드를 잡고 끌면 플레이헤드가 움직인다
+  if (!S.project || ev.button) return; if (ev.timeStamp - pressed.at > 500) pressed.time = S.time; pressed.at = ev.timeStamp; caught = null; const s = $('scroll'), left = s.getBoundingClientRect().left, frame = x => (x - left + s.scrollLeft) / S.scale, go = x => seekSnap(frame(x))
+  if (Math.abs(frame(ev.clientX) - S.time) * S.scale < 8) return drag(ev, (_, e) => go(e.clientX), () => tellView())
+  const held = frame(ev.clientX), v = Number($('zoom').value), from = Math.sign(v) * Math.max(0, Math.abs(v) - SNAP) / (100 - SNAP) * 100 // 붙는 폭을 뺀 진짜 확대 정도
+  let moved = false, y0 = null
+  drag(ev, (_, e) => {
+    const y = e.clientY - ev.clientY; if (!moved && Math.hypot(e.clientX - ev.clientX, y) < 4) return; moved = true; document.body.classList.add('grabbing')
+    if (y0 == null && Math.abs(y) > 10) y0 = ev.clientY + Math.sign(y) * 10 // 옆으로 넘기다가 손이 조금 흔들려도 확대되지 않는다
+    if (y0 != null) { const to = clamp(from + (e.clientY - y0) * .5, -100, 100), near = Math.abs(to) < 3; snapped = near; $('zoom').value = near ? 0 : Math.sign(to) * (SNAP + Math.abs(to) * (100 - SNAP) / 100); setScale($('zoom').value) }
+    s.scrollLeft = held * S.scale - (e.clientX - left)
+  }, cancelled => { document.body.classList.remove('grabbing'); if (!moved && !cancelled) go(ev.clientX); tellView() })
+}
 $('addlane').onclick = () => { if (S.project) { $('scroll').scrollTo({ top: 0, behavior: calm.matches ? 'auto' : 'smooth' }); act('add_track', { type: 'video' }) } }
 $('scroll').onscroll = () => { if (!S.project) return; ruler(); waves(); needle(); slideLanes() }
-let zooming
-function zoomBy(d) { // 버튼으로 바꿀 때는 부드럽게
-  if (!S.project) return; cancelAnimationFrame(zooming); const steps = [-100, -80, -60, -40, 0, 40, 60, 80, 100], from = Number($('zoom').value), to = d < 0 ? steps.findLast(x => x < from - 1) ?? -100 : steps.find(x => x > from + 1) ?? 100, t0 = performance.now()
-  const run = () => { const p = calm.matches ? 1 : Math.min(1, (performance.now() - t0) / 260), v = from + (to - from) * (1 - (1 - p) ** 3); $('zoom').value = v; setScale(v); if (p < 1) zooming = requestAnimationFrame(run); else snapped = to === 0 }; run()
+let zooming, goal = null // goal: 가고 있는 확대 정도. 빠르게 여러 번 눌러도 누른 만큼 간다
+function zoomBy(d) { // 버튼과 키보드로 바꿀 때는 부드럽게
+  const steps = [-100, -80, -60, -40, 0, 40, 60, 80, 100], from = goal ?? Number($('zoom').value); zoomTo(d < 0 ? steps.findLast(x => x < from - 1) ?? -100 : steps.find(x => x > from + 1) ?? 100)
+}
+let sliding; const headAt = () => S.time * S.scale - $('scroll').scrollLeft // 플레이헤드가 화면의 어디에 있는지(픽셀)
+function headToMiddle() { // 막대를 끌 때: 바뀌는 동안 플레이헤드가 가운데로 미끄러져 온다
+  cancelAnimationFrame(sliding); const s = $('scroll'), x = headAt(), t0 = performance.now()
+  const run = () => { const p = calm.matches ? 1 : Math.min(1, (performance.now() - t0) / 260), e = 1 - (1 - p) ** 3; s.scrollLeft = S.time * S.scale - x - (s.clientWidth / 2 - x) * e; if (p < 1) sliding = requestAnimationFrame(run) }; run()
+}
+function breadth() { const w = length() * S.scale, room = $('scroll').clientWidth; return w + (w > room + 1 ? Math.max(200, room / 2) : 200) } // 확대했을 때는 맨 끝도 가운데로 올 수 있게 뒤를 비워 둔다
+function zoomTo(to) {
+  if (!S.project) return; cancelAnimationFrame(zooming); cancelAnimationFrame(sliding); const s = $('scroll'), x = headAt(), from = Number($('zoom').value), first = $('scroll').scrollLeft / S.scale, t0 = performance.now() // first: 화면 왼쪽 끝의 프레임. 전체 보기로 갈 때는 맨 앞까지 같이 넘어가고, 나머지는 플레이헤드가 가운데로 온다
+  const run = () => { const p = calm.matches ? 1 : Math.min(1, (performance.now() - t0) / 260), e = 1 - (1 - p) ** 3, v = from + (to - from) * e; $('zoom').value = v; setScale(v); goal = p < 1 ? to : null; s.scrollLeft = to === 0 ? first * (1 - e) * S.scale : S.time * S.scale - x - (s.clientWidth / 2 - x) * e; if (p < 1) zooming = requestAnimationFrame(run); else snapped = to === 0 }; run()
 }
 // 막대 가운데(0)는 전체 보기, 오른쪽은 확대, 왼쪽은 5분의 1까지 축소
 // 가운데 근처(±SNAP)는 전부 전체 보기로 붙는다. 붙은 자리에서 빠져나와도 화면이 튀지 않게 그만큼 빼고 계산한다
 const SNAP = 18
-function setScale(v) { cancelAnimationFrame(zooming); v = Number(v); const raw = v; v = Math.sign(v) * Math.max(0, Math.abs(v) - SNAP) / (100 - SNAP) * 100; $('zoom').style.setProperty('--a', 50 + Math.min(0, raw) / 2 + '%'); $('zoom').style.setProperty('--b', 50 + Math.max(0, raw) / 2 + '%'); const keep = S.time * S.scale - $('scroll').scrollLeft, fit = $('scroll').clientWidth / length(); S.scale = v < 0 ? fit * .2 ** (-v / 100) : fit * (Math.max(10, fit * 4) / fit) ** (v / 100); $('canvas').style.width = length() * S.scale + 200 + 'px'; $('scroll').scrollLeft = S.time * S.scale - keep; draw() }
+function setScale(v) { cancelAnimationFrame(zooming); goal = null; v = Number(v); const raw = v; v = Math.sign(v) * Math.max(0, Math.abs(v) - SNAP) / (100 - SNAP) * 100; $('zoom').style.setProperty('--a', 50 + Math.min(0, raw) / 2 + '%'); $('zoom').style.setProperty('--b', 50 + Math.max(0, raw) / 2 + '%'); const keep = S.time * S.scale - $('scroll').scrollLeft, fit = $('scroll').clientWidth / length(); S.scale = v < 0 ? fit * .2 ** (-v / 100) : fit * (Math.max(10, fit * 4) / fit) ** (v / 100); $('canvas').style.width = breadth() + 'px'; $('scroll').scrollLeft = S.time * S.scale - keep; draw() }
 const info = { name: el('b'), facts: el('span'), play: el('button', { textContent: '이 컷만 재생' }), drop: el('button', { textContent: '빼기' }) }
 $('inspector').append(...Object.values(info).map((x, n) => { const s = el('div', { className: 'slot' }, x); s.style.setProperty('--n', n); return s }))
 info.play.onclick = () => { const i = find(S.selected); if (i) playOnly(i) }
@@ -185,11 +208,12 @@ function roll(node, text) { // 옛 글자는 위로 나가고 새 글자가 아�
   node.animate([{ width: w0 + 'px' }, { width: w1 + 'px' }], o); next.animate([{ transform: 'translateY(105%)', opacity: 0 }, { transform: 'none', opacity: 1 }], o)
   gone.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-105%)', opacity: 0 }], { ...o, fill: 'forwards' }).finished.then(() => gone.remove(), () => gone.remove())
 }
+function fades(i) { const s = i.volume || i.light || {}; return [(s.in || s.out) && '페이드', (i.volume?.points || i.light?.points) && '곡선'].filter(Boolean).join(', ') }
 function inspect() {
   const i = S.selected && find(S.selected), t = !i && laneNow(), box = $('inspector'); box.inert = !i && !t; if (!i && !t) return box.classList.remove('show')
   info.play.parentElement.hidden = !!t; info.drop.textContent = t ? '트랙 빼기' : '빼기'
   if (t) { roll(info.name, t.name); roll(info.facts, t.items.length ? `클립 ${t.items.length}개` : '비어 있음'); return box.classList.add('show') }
-  roll(info.name, label(i)); roll(info.facts, [span(i.end - i.start), i.src && kind(i.src) === 'video' && Math.abs(speed(i) - 1) > .01 && speed(i).toFixed(2) + '배속', i.src && i.note].filter(Boolean).join(', '))
+  roll(info.name, label(i)); roll(info.facts, [span(i.end - i.start), i.src && kind(i.src) === 'video' && Math.abs(speed(i) - 1) > .01 && speed(i).toFixed(2) + '배속', (i.src || i.lines) && fades(i), i.src && i.note].filter(Boolean).join(', '))
   box.classList.add('show')
 }
 $('rows').addEventListener('pointerdown', e => { if (e.button || e.target.closest('.item')) return; const id = e.target.closest('[data-track]')?.dataset.track; id && id !== lane ? selectLane(id) : select(null) }) // 빈 곳을 누르면 그 트랙을 고르고, 한 번 더 누르면 풀린다
@@ -201,9 +225,9 @@ $('zoom').oninput = e => { cancelAnimationFrame(zooming); const raw = Number(e.t
     $('zoom').animate([{ '--dx': gap + 'px' }, { '--dx': '0px' }], { duration: 150, easing: 'cubic-bezier(.3,0,.1,1)' })
     if (near) $('zoom').animate([{ '--glow': 0, easing: 'ease-in' }, { '--glow': .95, offset: .15, easing: 'cubic-bezier(.3,.1,.3,1)' }, { '--glow': 0 }], { duration: 950 }) // 붙는 순간(0.15초)에 빛도 최고가 되고, 사라질 때만 부드럽게
   }
-  snapped = near; if (S.project) setScale(e.target.value) };
+  const fits = near && !snapped; snapped = near; if (S.project) { setScale(e.target.value); if (fits) { cancelAnimationFrame(sliding); $('scroll').scrollLeft = 0 } else if (!near) headToMiddle() } };
  $('zoomout').onclick = () => zoomBy(-1);
  $('zoomin').onclick = () => zoomBy(1);
  addEventListener('resize', () => S.project && setScale($('zoom').value))
 
-export { ruler, shape, laneAt, redraw, glide, draw, waveIcon, edges, magnet, setScale, remove, removeLane, select }
+export { ruler, shape, laneAt, redraw, glide, draw, waveIcon, edges, magnet, setScale, remove, removeLane, select, zoomBy, zoomTo }

@@ -39,7 +39,7 @@ export async function listDocs(dir) {
   await walk(root, [])
   return out.sort((a, b) => a.folder.localeCompare(b.folder, 'ko', { numeric: true }) || (b.kind === 'text') - (a.kind === 'text') || a.doc.localeCompare(b.doc, 'ko', { numeric: true }))
 }
-async function kept(dir, doc) { const to = path.join(dir, 'history', 'docs'); await fsp.mkdir(to, { recursive: true }); return path.join(to, `${new Date().toISOString().replace(/[:.]/g, '-')} ${doc.replaceAll('/', ' ')}`) }
+async function kept(dir, doc) { const to = path.join(dir, 'history', 'docs'); await fsp.mkdir(to, { recursive: true }); const when = new Date().toISOString().replace(/[:.]/g, '-'), name = doc.replaceAll('/', ' '); let file = path.join(to, `${when} ${name}`); for (let n = 2; fs.existsSync(file); n++) file = path.join(to, `${when}-${n} ${name}`); return file } // 같은 순간에 두 번 고쳐도 앞의 것을 덮지 않는다
 function checkText(text) { if (!text.trim()) throw fail(400, '빈 문서는 저장하지 않습니다'); if (Buffer.byteLength(text) > LIMIT) throw fail(413, '문서가 너무 깁니다. 여러 문서로 나눠 주세요'); return text.endsWith('\n') ? text : text + '\n' }
 
 export async function readDoc(dir, given) {

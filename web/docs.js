@@ -7,7 +7,7 @@ import { markdown } from './markdown.js'
 
 let list = [], shown = null, turn = 0
 const last = new Map() // 프로젝트마다 마지막으로 읽던 문서
-const name = doc => doc.split('/').pop().replace(/\.(md|txt)$/i, ''), at = (doc, extra = '') => `/doc/${encodeURIComponent(S.current)}?src=${encodeURIComponent(doc)}${extra}`
+const name = doc => doc.split('/').pop(), at = (doc, extra = '') => `/doc/${encodeURIComponent(S.current)}?src=${encodeURIComponent(doc)}${extra}`
 const stamp = doc => '&v=' + Date.parse(list.find(d => d.doc === doc)?.changed || 0)
 const same = (a, b) => a?.normalize('NFC') === b?.normalize('NFC')
 
